@@ -1,0 +1,190 @@
+import io
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import uuid4
+
+from app.report.providers import OcrProvider, ProviderUnavailable
+
+MAX_FILE_BYTES = 10 * 1024 * 1024
+ALLOWED = {
+    ".pdf": ("application/pdf", b"%PDF-"),
+    ".png": ("image/png", b"\x89PNG\r\n\x1a\n"),
+    ".jpg": ("image/jpeg", b"\xff\xd8\xff"),
+    ".jpeg": ("image/jpeg", b"\xff\xd8\xff"),
+    ".txt": ("text/plain", None),
+}
+
+
+class InvalidReportFile(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class ExtractedReport:
+    raw_text: str
+    confidence: float
+    report_type: str
+
+
+class PrivateReportStorage:
+    def __init__(self, root: str) -> None:
+        self.root = Path(root).resolve()
+
+    def save(self, content: bytes, extension: str) -> str:
+        self.root.mkdir(parents=True, exist_ok=True)
+        key = f"{uuid4().hex}{extension}"
+        target = (self.root / key).resolve()
+        if target.parent != self.root:
+            raise InvalidReportFile("invalid storage target")
+        target.write_bytes(content)
+        return key
+
+    def ensure_ready(self) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        probe = self.root / f".write-check-{uuid4().hex}"
+        try:
+            probe.write_bytes(b"")
+        except OSError as exc:
+            raise RuntimeError("私有报告存储目录不可写") from exc
+        finally:
+            probe.unlink(missing_ok=True)
+
+
+class ReportExtractionPipeline:
+    def __init__(self, ocr_provider: OcrProvider, storage: PrivateReportStorage, max_bytes: int = MAX_FILE_BYTES) -> None:
+        self.ocr = ocr_provider
+        self.storage = storage
+        self.max_bytes = max_bytes
+
+    def validate(self, file_name: str, media_type: str, content: bytes) -> str:
+        suffixes = [item.lower() for item in Path(file_name).suffixes]
+        extension = suffixes[-1] if suffixes else ""
+        if any(item in ALLOWED for item in suffixes[:-1]):
+            raise InvalidReportFile("不允许使用多重报告文件扩展名")
+        expected = ALLOWED.get(extension)
+        if expected is None or media_type != expected[0]:
+            raise InvalidReportFile("文件扩展名或 MIME 不受支持")
+        if not content or len(content) > self.max_bytes:
+            raise InvalidReportFile("文件为空或超过 10 MiB")
+        magic = expected[1]
+        if magic is not None and not content.startswith(magic):
+            raise InvalidReportFile("文件头与扩展名不一致")
+        if extension == ".txt":
+            binary_magics = tuple(
+                magic for _, magic in ALLOWED.values() if magic is not None
+            )
+            if content.startswith(binary_magics):
+                raise InvalidReportFile("文本内容与已知二进制文件头冲突")
+            try:
+                text = content.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise InvalidReportFile("文本文件必须为 UTF-8") from exc
+            if "\x00" in text:
+                raise InvalidReportFile("文本内容无效")
+        return extension
+
+    def process(self, file_name: str, media_type: str, content: bytes) -> tuple[str, ExtractedReport]:
+        extension = self.validate(file_name, media_type, content)
+        if extension == ".txt":
+            raw_text, confidence = content.decode("utf-8").strip(), 1.0
+        elif extension == ".pdf":
+            raw_text = self._pdf_text(content)
+            if raw_text:
+                confidence = 0.99
+            else:
+                result = self.ocr.extract(content, media_type)
+                raw_text, confidence = result.text, result.confidence
+        else:
+            result = self.ocr.extract(content, media_type)
+            raw_text, confidence = result.text, result.confidence
+        if not raw_text.strip():
+            raise ProviderUnavailable("未提取到可靠报告文字")
+        storage_key = self.storage.save(content, extension)
+        return storage_key, ExtractedReport(raw_text.strip(), confidence, classify_report(raw_text))
+
+    @staticmethod
+    def _pdf_text(content: bytes) -> str:
+        try:
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(content))
+            return "\n".join(page.extract_text() or "" for page in reader.pages).strip()
+        except Exception:
+            return ""
+
+
+def classify_report(text: str) -> str:
+    if any(token in text for token in ("参考范围", "参考值", "检验", "血红蛋白", "白细胞")):
+        return "laboratory"
+    if any(token in text for token in ("影像", "CT", "MRI", "超声", "所见")):
+        return "imaging"
+    return "other"
+
+
+REFERENCE_PATTERN = re.compile(
+    r"(?:参考范围|参考值|参考区间)\s*"
+    r"(?P<low>-?\d+(?:\.\d+)?)\s*[-~—至]\s*(?P<high>-?\d+(?:\.\d+)?)\s*$"
+)
+SIMPLE_NUMBER = re.compile(r"^-?\d+(?:\.\d+)?$")
+
+
+def parse_indicators(raw_text: str, confidence: float) -> list[dict]:
+    parsed: list[dict] = []
+    for source in raw_text.splitlines():
+        line = source.strip()
+        if not line:
+            continue
+        reference_match = REFERENCE_PATTERN.search(line)
+        left = line[: reference_match.start()].strip() if reference_match else line
+        tokens = left.split()
+        if len(tokens) < 2:
+            continue
+        if len(tokens) == 2:
+            name, value_text, unit = tokens[0], tokens[1], None
+        else:
+            name, value_text, unit = " ".join(tokens[:-2]), tokens[-2], tokens[-1]
+        if not name or not re.search(r"[\u4e00-\u9fffA-Za-z]", name):
+            continue
+        numeric, qualifier = parse_numeric_value(value_text)
+        low = float(reference_match.group("low")) if reference_match else None
+        high = float(reference_match.group("high")) if reference_match else None
+        flag = qualified_abnormal_flag(numeric, qualifier, unit, low, high)
+        parsed.append({"name": name.strip(), "value": value_text, "numeric_value": numeric, "unit": unit, "reference_low": low, "reference_high": high, "reference_text": f"{reference_match.group('low')}-{reference_match.group('high')}" if reference_match else None, "abnormal_flag": flag, "extraction_confidence": confidence, "source_text": line, "user_corrected_source": False})
+    return parsed
+
+
+def abnormal_flag(value: float | None, unit: str | None, low: float | None, high: float | None) -> str:
+    if value is None or not unit or low is None or high is None:
+        return "unknown"
+    if value < low:
+        return "low"
+    if value > high:
+        return "high"
+    return "normal"
+
+
+def parse_numeric_value(value_text: str) -> tuple[float | None, str | None]:
+    normalized = value_text.strip()
+    qualifier = normalized[0] if normalized[:1] in {"<", ">"} else None
+    number = normalized[1:] if qualifier else normalized
+    if not SIMPLE_NUMBER.fullmatch(number):
+        return None, qualifier
+    return float(number), qualifier
+
+
+def qualified_abnormal_flag(
+    value: float | None,
+    qualifier: str | None,
+    unit: str | None,
+    low: float | None,
+    high: float | None,
+) -> str:
+    if qualifier is None:
+        return abnormal_flag(value, unit, low, high)
+    if value is None or not unit or low is None or high is None:
+        return "unknown"
+    if qualifier == "<" and value <= low:
+        return "low"
+    if qualifier == ">" and value >= high:
+        return "high"
+    return "unknown"

@@ -1,0 +1,2 @@
+"""MediGuide backend application."""
+

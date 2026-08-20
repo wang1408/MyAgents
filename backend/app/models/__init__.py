@@ -1,0 +1,70 @@
+from app.models.base import Base
+from app.models.consultation import (
+    Consultation,
+    ConsultationMessage,
+    ConsultationStatus,
+    ConsultationStructuredState,
+    MessageRole,
+    RiskAssessment,
+    SummaryRevision,
+)
+from app.models.hospital import (
+    DepartmentServiceScope,
+    Hospital,
+    HospitalDepartment,
+    HospitalType,
+    RecordStatus,
+    StandardClinicalDomain,
+)
+from app.models.knowledge import (
+    DepartmentRecommendation,
+    KnowledgeChunk,
+    KnowledgeDocument,
+    KnowledgeStatus,
+    ToolCallAudit,
+)
+from app.models.user import PatientProfile, User, UserRole, UserStatus
+from app.models.report import (
+    AbnormalFlag,
+    CriticalValueRule,
+    ReportAgentRun,
+    ReportDepartmentRecommendation,
+    ReportExtractionRevision,
+    ReportIndicator,
+    ReportInterpretation,
+    ReportStatus,
+)
+
+__all__ = [
+    "Base",
+    "Consultation",
+    "ConsultationMessage",
+    "ConsultationStatus",
+    "ConsultationStructuredState",
+    "DepartmentRecommendation",
+    "DepartmentServiceScope",
+    "Hospital",
+    "HospitalDepartment",
+    "HospitalType",
+    "KnowledgeChunk",
+    "KnowledgeDocument",
+    "KnowledgeStatus",
+    "MessageRole",
+    "PatientProfile",
+    "RecordStatus",
+    "RiskAssessment",
+    "StandardClinicalDomain",
+    "SummaryRevision",
+    "ToolCallAudit",
+    "User",
+    "UserRole",
+    "UserStatus",
+    "AbnormalFlag",
+    "CriticalValueRule",
+    "ReportAgentRun",
+    "ReportDepartmentRecommendation",
+    "ReportExtractionRevision",
+    "ReportIndicator",
+    "ReportInterpretation",
+    "ReportStatus",
+]
