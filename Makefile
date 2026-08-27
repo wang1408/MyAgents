@@ -1,4 +1,4 @@
-.PHONY: install test test-backend test-frontend build up down logs seed
+.PHONY: install test test-backend test-frontend build seed
 
 install:
 	python -m pip install -e "./backend[dev]"
@@ -15,15 +15,6 @@ test-frontend:
 
 build:
 	npm --prefix frontend run build
-
-up:
-	docker compose up --build -d
-
-down:
-	docker compose down
-
-logs:
-	docker compose logs -f backend frontend
 
 seed:
 	cd backend && python scripts/seed_data.py

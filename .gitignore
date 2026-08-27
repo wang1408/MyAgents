@@ -31,3 +31,6 @@ uploads/
 *.db
 *.sqlite3
 
+# Private report uploads are generated at runtime and must never be versioned.
+backend/data/private/
+

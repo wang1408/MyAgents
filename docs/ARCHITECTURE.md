@@ -24,8 +24,7 @@ app/
 
 ```mermaid
 flowchart LR
-    U[Vue 3 Web] --> N[Nginx /api 代理]
-    N --> A[FastAPI 模块化单体]
+    U[Vue 3 Web] --> A[FastAPI 模块化单体]
     A --> M[(MySQL)]
     A --> Q[(Qdrant)]
     A --> D[DeepSeek]
@@ -44,7 +43,7 @@ flowchart LR
 
 后端采用模块化单体，认证、医院、预问诊、医院知识和报告解读共享数据库事务与权限边界，但两个 Agent 使用独立状态、提示约束、审计记录和输入数据。报告原文不会注入预问诊 Agent，预问诊自由文本也不会作为报告 Agent 的事实来源。
 
-预问诊使用 `FastAPI async endpoint → application service → LangGraph → async DeepSeek adapter` 的简洁调用链。模型网络 I/O 使用 `httpx.AsyncClient`；尚未迁移的同步 SQLAlchemy 仓储在异步路由中通过线程池隔离，避免阻塞事件循环。前端消息接口使用 POST SSE，事件顺序为 `accepted → token* → done`，其中 `done` 是更新会话状态的权威结构化结果；Nginx 需为该端点关闭响应缓冲。
+预问诊使用 `FastAPI async endpoint → application service → LangGraph → async DeepSeek adapter` 的简洁调用链。模型网络 I/O 使用 `httpx.AsyncClient`；尚未迁移的同步 SQLAlchemy 仓储在异步路由中通过线程池隔离，避免阻塞事件循环。前端消息接口使用 POST SSE，事件顺序为 `accepted → token* → done`，其中 `done` 是更新会话状态的权威结构化结果。
 
 ## 科室推荐边界
 
@@ -69,6 +68,6 @@ flowchart TD
 - DeepSeek、Embedding、Qdrant 或 OCR 不可用时返回明确失败或无证据结果，不伪造答案。
 - 用户资源采用 owner-only 查询；跨用户资源统一按不存在处理。
 
-## 部署拓扑
+## 展示范围
 
-Compose 只向宿主机暴露前端 `8080`，MySQL、Qdrant 与后端仅连接内部网络。前端为非 root Nginx，后端为 UID/GID 10001；报告卷挂载到 `/data/private/reports`。启动顺序为数据库健康检查、迁移、可选幂等演示数据、应用健康检查和前端入口。
+本仓库用于展示模块边界、交互流程与质量证据，不包含容器编排、反向代理或线上部署配置。私有报告文件只在运行时生成，不纳入版本控制。
