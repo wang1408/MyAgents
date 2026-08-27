@@ -1,0 +1,8 @@
+code,name,level,hospital_type,address,latitude,longitude,phone,introduction,emergency_available,status,official_website,verification_date
+XIAN_JIAODA_FIRST,西安交通大学第一附属医院,三级甲等,general,陕西省西安市雁塔区雁塔西路277号,34.219592,108.936707,,大型综合性三级甲等医院。,false,active,https://www.dyyy.xjtu.edu.cn/,2026-08-23
+XIJING,空军军医大学第一附属医院（西京医院）,三级甲等,general,陕西省西安市新城区长乐西路127号,34.270598,108.988276,,集医疗教学科研保障于一体的大型现代化综合医院。 ,false,active,https://www.fmmu.edu.cn/info/1376/1260.htm,2026-08-23
+XIAN_CENTRAL,西安市中心医院,三级甲等,general,陕西省西安市新城区西五路161号,34.271631,108.948461,,集医疗教学科研预防保健于一体的综合医院。 ,false,active,https://www.xaszxyy.com.cn/,2026-08-23
+XIAN_FOURTH,西安市人民医院（西安市第四医院）,三级甲等,general,西安市长安区航天东路155号（坐标对应航天院区）,34.165922,108.998730,,三级甲等公立综合医院。 ,false,active,https://www.grmg.com.cn/,2026-08-23
+XIAN_CHILDREN,西安市儿童医院,三级甲等,children,西安市莲湖区西举院巷69号（坐标对应西门院区）,34.262272,108.925846,,三级甲等公立儿童专科医院。 ,false,active,https://www.xachyy.com/,2026-08-23
+XIAN_RED_CROSS,西安市红会医院,三级甲等,general,西安市高铁新城院区（坐标对应院区）,34.388197,108.948711,,以骨科为特色的三级甲等综合医院。 ,false,active,https://www.xahhyy.com/,2026-08-23
+XIAN_TCM,西安市中医医院,三级甲等,general,陕西省西安市未央区凤城八路69号,34.342403,108.958738,,三级甲等中医医院。 ,false,active,https://www.xazyy.com/,2026-08-23

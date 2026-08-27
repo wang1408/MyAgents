@@ -1,0 +1,8 @@
+hospital_code,document_type,source_url,title,published_at,crawled_at,verifier,risk_level,review_cycle_days,review_status,expires_at,source_authority
+XIAN_JIAODA_FIRST,visit_guide,https://www.dyyy.xjtu.edu.cn/gzbsy/hzfw/yyfscx.htm?column=1421,,,,,P1,90,pending,,hospital_official
+XIJING,hospital_profile,https://www.fmmu.edu.cn/info/1376/1260.htm,西京医院-欢迎访问空军军医大学（第四军医大学）,,2026-08-26,,P1,90,pending,2026-11-24,hospital_official
+XIAN_CENTRAL,visit_guide,https://www.xaszxyy.com.cn/4/17468/content.aspx,门诊患者就诊流程（官方流程图人工转录，待复核）,2024-11-07,2026-08-26,,P3,30,pending,2024-12-07,hospital_official
+XIAN_FOURTH,visit_guide,https://www.grmg.com.cn/jyzn.htm,就医指南-西安市人民医院(西安市第四医院),,2026-08-26,,P3,30,pending,2026-09-25,hospital_official
+XIAN_CHILDREN,appointment_guide,https://www.xachyy.com/fwzn/yygh1/dhyyfw.htm,电话预约服务-西安交通大学附属儿童医院,,2026-08-26,,P3,30,pending,2026-09-25,hospital_official
+XIAN_RED_CROSS,examination_guide,https://www.xahhyy.com/neiye/show-46806.html,提升患者就医体验-北院区MRI检查流程,,2026-08-26,,P1,90,pending,2026-11-24,hospital_official
+XIAN_TCM,visit_guide,https://www.xazyy.com/info/1512/17360.htm,西安市中医医院南院区试运营就诊须知-西安市中医医院,2026-05-07,2026-08-26,,P3,30,pending,2026-06-06,hospital_official

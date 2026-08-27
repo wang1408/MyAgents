@@ -1,0 +1,9 @@
+hospital_code,department_name,scope_type,scope_name,description,priority,status
+XIAN_CENTRAL,呼吸内科,body_system,呼吸系统,呼吸系统相关疾病就医服务。 ,100,active
+XIAN_CENTRAL,消化内科,body_system,消化系统,消化系统相关疾病就医服务。 ,100,active
+XIAN_CHILDREN,小儿呼吸专业,population,儿童,面向儿童患者。 ,100,active
+XIAN_CHILDREN,小儿呼吸专业,body_system,呼吸系统,儿童呼吸系统相关服务。 ,100,active
+XIAN_CHILDREN,新生儿专业,population,新生儿,面向新生儿患者。 ,100,active
+XIAN_FOURTH,妇产科,population,女性,妇产方向就医服务。 ,100,active
+XIAN_RED_CROSS,骨科,body_system,骨骼肌肉系统,骨科特色服务方向。 ,100,active
+XIAN_JIAODA_SECOND,消化内科,body_system,消化系统,消化系统相关疾病就医服务。 ,100,active
