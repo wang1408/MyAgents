@@ -3,8 +3,8 @@
     <div class="page-title-row">
       <div>
         <p class="eyebrow">医院发现</p>
-        <h1>查找附近医院 <el-tag type="warning" effect="plain">演示数据</el-tag></h1>
-        <p>根据距离和结构化服务能力筛选虚构医院。服务能力不代表最终挂号科室，选择医院后仍需进一步匹配。</p>
+        <h1>查找附近医院</h1>
+        <p>根据距离和已录入的服务能力筛选医院。服务能力不代表最终挂号科室，选择医院后仍需进一步匹配。</p>
       </div>
     </div>
 
@@ -12,8 +12,8 @@
       <el-alert v-if="locationMessage" :title="locationMessage" :type="locationError ? 'warning' : 'success'" :closable="false" show-icon />
       <el-form :model="form" label-position="top" @submit.prevent="search">
         <div class="coordinate-grid">
-          <el-form-item label="纬度（-90～90）"><el-input-number v-model="form.latitude" :min="-90" :max="90" :precision="6" controls-position="right" aria-label="搜索起点纬度" /></el-form-item>
-          <el-form-item label="经度（-180～180）"><el-input-number v-model="form.longitude" :min="-180" :max="180" :precision="6" controls-position="right" aria-label="搜索起点经度" /></el-form-item>
+          <el-form-item label="纬度（-90～90）"><el-input-number v-model="form.latitude" :min="-90" :max="90" :step="0.000001" :precision="6" controls-position="right" aria-label="搜索起点纬度" /></el-form-item>
+          <el-form-item label="经度（-180～180）"><el-input-number v-model="form.longitude" :min="-180" :max="180" :step="0.000001" :precision="6" controls-position="right" aria-label="搜索起点经度" /></el-form-item>
           <el-form-item label="搜索半径"><el-select v-model="form.radius_km"><el-option v-for="radius in [5, 10, 20, 50, 100]" :key="radius" :label="`${radius} 公里`" :value="radius" /></el-select></el-form-item>
           <el-form-item label="内部医学方向（可选）"><el-input v-model.trim="form.clinical_domain" clearable placeholder="例如 respiratory" /></el-form-item>
         </div>
@@ -28,13 +28,13 @@
     <div v-if="store.items.length" class="hospital-list" aria-live="polite">
       <article v-for="hospital in store.items" :key="hospital.id" class="hospital-card">
         <div class="hospital-card-main">
-          <div class="tag-row"><el-tag type="warning" effect="plain">演示数据</el-tag><el-tag v-if="hospital.emergency_available" type="danger" effect="plain">设有急诊</el-tag></div>
+          <div class="tag-row"><el-tag :type="hospitalDataTagType(hospital.verification_status)" effect="plain">{{ hospitalDataLabel(hospital.verification_status) }}</el-tag><el-tag v-if="hospital.emergency_available" type="danger" effect="plain">设有急诊</el-tag></div>
           <h2>{{ hospital.name }}</h2>
           <p>{{ formatHospitalType(hospital.hospital_type) }} · {{ hospital.level }} · {{ hospital.distance_km.toFixed(1) }} 公里</p>
           <p class="hospital-address">{{ hospital.address }}</p>
           <div v-if="hospital.matched_capability" class="capability-note">
             <strong>候选服务能力</strong>：{{ hospital.matched_capability }}
-            <small>此信息来自结构化演示数据，不是最终科室推荐。</small>
+            <small>此信息来自已录入的结构化资料，不是最终科室推荐。</small>
           </div>
         </div>
         <RouterLink :to="{ name: 'hospital-detail', params: { id: hospital.id } }"><el-button type="primary" plain>查看医院详情</el-button></RouterLink>
@@ -49,7 +49,7 @@ import { reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { getApiErrorMessage } from '@/api/client'
 import { useHospitalStore } from '@/stores/hospitals'
-import { formatHospitalType, validateCoordinates } from '@/utils/hospitals'
+import { formatHospitalType, hospitalDataLabel, hospitalDataTagType, validateCoordinates } from '@/utils/hospitals'
 
 const store = useHospitalStore()
 const form = reactive({ latitude: 31.2304, longitude: 121.4737, radius_km: 20, clinical_domain: '' })

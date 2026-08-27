@@ -55,6 +55,15 @@ class KnowledgeDocument(Base):
     )
     effective_date: Mapped[date] = mapped_column(Date)
     expires_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Preserve the official page behind every RAG document for audit and re-crawl.
+    source_url: Mapped[str] = mapped_column(String(2048))
+    source_published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    source_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    uploaded_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -62,6 +71,15 @@ class KnowledgeDocument(Base):
         back_populates="document", cascade="all, delete-orphan"
     )
 
+    @property
+    def file_name(self) -> str | None:
+        """UI-facing alias for uploaded files, without duplicating a column."""
+        return self.source_filename
+
+    @property
+    def content_type(self) -> str:
+        """Keep the management API terminology independent of storage details."""
+        return self.document_type
 
 class KnowledgeChunk(Base):
     __tablename__ = "knowledge_chunks"
@@ -88,28 +106,6 @@ class KnowledgeChunk(Base):
     document: Mapped[KnowledgeDocument] = relationship(back_populates="chunks")
 
 
-class DepartmentRecommendation(Base):
-    __tablename__ = "department_recommendations"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    consultation_id: Mapped[int] = mapped_column(
-        ForeignKey("consultations.id", ondelete="CASCADE"), index=True
-    )
-    hospital_id: Mapped[int] = mapped_column(
-        ForeignKey("hospitals.id", ondelete="CASCADE"), index=True
-    )
-    department_id: Mapped[int | None] = mapped_column(
-        ForeignKey("hospital_departments.id", ondelete="SET NULL"), nullable=True
-    )
-    confidence: Mapped[float] = mapped_column(Float, default=0)
-    reason: Mapped[str] = mapped_column(Text)
-    citations: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
-    is_current: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
-
-
 class ToolCallAudit(Base):
     __tablename__ = "tool_call_audits"
 
@@ -118,7 +114,7 @@ class ToolCallAudit(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     consultation_id: Mapped[int | None] = mapped_column(
-        ForeignKey("consultations.id", ondelete="SET NULL"), nullable=True
+        Integer, nullable=True, index=True
     )
     # Keep rejected attempts auditable even when the supplied hospital ID is invalid.
     hospital_id: Mapped[int] = mapped_column(Integer, index=True)

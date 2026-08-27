@@ -1,4 +1,4 @@
-from app.integrations.deepseek import CollectionOutput, DeepSeekError
+from app.agents.pre_consultation.provider import CollectionOutput, DeepSeekError
 
 
 class FakeProvider:
@@ -90,25 +90,75 @@ def test_danger_can_be_assembled_from_prior_context_before_model_call(
     assert provider.calls == 1
 
 
-def test_normal_collection_without_key_returns_503_but_keeps_risk_audit(
-    client, auth_headers
-) -> None:
+def test_normal_collection_is_kept_in_redis_short_term_memory(client, auth_headers) -> None:
+    client.app.state.preconsult_provider = FailingProvider()
     consultation_id = create_consultation(client, auth_headers)
     response = client.post(
         f"/api/v1/pre-consultations/{consultation_id}/messages",
         json={"content": "我咳嗽三天"},
         headers=auth_headers,
     )
-    assert response.status_code == 503
-    assert response.json()["detail"]["code"] == "MODEL_UNAVAILABLE"
+    assert response.status_code == 200
+    assert response.json()["status"] == "collecting"
     detail = client.get(
         f"/api/v1/pre-consultations/{consultation_id}", headers=auth_headers
     ).json()
-    assert [message["content"] for message in detail["messages"]] == [
-        "我咳嗽三天"
-    ]
+    assert [message["content"] for message in detail["messages"]][:1] == ["我咳嗽三天"]
     assert len(detail["risk_assessments"]) == 1
     assert detail["risk_assessments"][0]["matched_rules"] == []
+
+
+def test_fallback_never_creates_summary_from_incomplete_information(
+    client, auth_headers
+) -> None:
+    client.app.state.preconsult_provider = FailingProvider()
+    consultation_id = create_consultation(client, auth_headers)
+    first = client.post(
+        f"/api/v1/pre-consultations/{consultation_id}/messages",
+        json={"content": "胃痛"},
+        headers=auth_headers,
+    )
+    assert first.status_code == 200
+    assert set(first.json()["missing_fields"]) == {
+        "onset", "duration", "severity", "trend", "associated_symptoms",
+        "medical_history", "allergies", "current_medications",
+    }
+
+    result = first
+    for answer in ("前天", "影响生活"):
+        result = client.post(
+            f"/api/v1/pre-consultations/{consultation_id}/messages",
+            json={"content": answer},
+            headers=auth_headers,
+        )
+        assert result.status_code == 200
+
+    assert result.json()["status"] == "collecting"
+    assert result.json()["summary"] is None
+    assert {"duration", "trend", "associated_symptoms"} <= set(
+        result.json()["missing_fields"]
+    )
+
+
+def test_fallback_extracts_answered_timing_without_repeating_it(client, auth_headers) -> None:
+    client.app.state.preconsult_provider = FailingProvider()
+    consultation_id = create_consultation(client, auth_headers)
+
+    response = client.post(
+        f"/api/v1/pre-consultations/{consultation_id}/messages",
+        json={"content": "我从今天早上开始头痛，持续了3小时"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "collecting"
+    assert "从什么时候开始" not in payload["agent_reply"]
+    detail = client.get(
+        f"/api/v1/pre-consultations/{consultation_id}", headers=auth_headers
+    ).json()
+    assert detail["structured_state"]["onset"] == "今天早上"
+    assert detail["structured_state"]["duration"] == "3小时"
 
 
 def test_collection_to_summary_review_and_confirmation_is_audited(
@@ -117,7 +167,11 @@ def test_collection_to_summary_review_and_confirmation_is_audited(
     provider = FakeProvider(
         [
             CollectionOutput(
-                extracted_state={"chief_complaint": "咳嗽", "duration": "3天"},
+                extracted_state={
+                    "chief_complaint": "咳嗽", "onset": "三天前", "duration": "3天",
+                    "trend": "无明显变化", "medical_history": "无", "allergies": "无",
+                    "current_medications": "无",
+                },
                 missing_fields=["severity", "associated_symptoms"],
                 follow_up_questions=["症状严重程度如何？", "是否还有发热？"],
             ),
@@ -127,6 +181,11 @@ def test_collection_to_summary_review_and_confirmation_is_audited(
                     "duration": "3天",
                     "severity": "轻度",
                     "associated_symptoms": ["无发热", "无呼吸困难"],
+                    "onset": "三天前",
+                    "trend": "无明显变化",
+                    "medical_history": "无",
+                    "allergies": "无",
+                    "current_medications": "无",
                 },
                 missing_fields=[],
                 follow_up_questions=[],
@@ -143,7 +202,7 @@ def test_collection_to_summary_review_and_confirmation_is_audited(
     )
     assert first.status_code == 200
     assert first.json()["status"] == "collecting"
-    assert len(first.json()["agent_reply"].split("？")) - 1 == 2
+    assert "症状严重程度如何？" in first.json()["agent_reply"]
     second = client.post(
         f"/api/v1/pre-consultations/{consultation_id}/messages",
         json={"content": "轻度，没有发热和呼吸困难"},
@@ -177,6 +236,65 @@ def test_collection_to_summary_review_and_confirmation_is_audited(
     assert [item["content"] for item in payload["messages"]] == original_messages
     assert payload["selected_hospital_id"] is None
     assert payload["recommended_department_id"] is None
+
+
+def test_model_cannot_create_summary_before_all_required_facts_are_extracted(
+    client, auth_headers
+) -> None:
+    client.app.state.preconsult_provider = FakeProvider(
+        [
+            CollectionOutput(
+                extracted_state={
+                    "chief_complaint": "胃部不适", "onset": "昨天", "severity": "明显加重"
+                },
+                missing_fields=[],
+                follow_up_questions=[],
+                ready_for_summary=True,
+            )
+        ]
+    )
+    consultation_id = create_consultation(client, auth_headers)
+
+    response = client.post(
+        f"/api/v1/pre-consultations/{consultation_id}/messages",
+        json={"content": "胃不舒服"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "collecting"
+    assert response.json()["summary"] is None
+    assert set(response.json()["missing_fields"]) == {
+        "duration", "trend", "associated_symptoms", "medical_history",
+        "allergies", "current_medications",
+    }
+
+
+def test_agent_can_answer_then_continue_natural_preconsultation(
+    client, auth_headers
+) -> None:
+    client.app.state.preconsult_provider = FakeProvider(
+        [
+            CollectionOutput(
+                extracted_state={"chief_complaint": "头痛"},
+                missing_fields=["onset", "severity"],
+                assistant_reply="我可以帮你先把情况梳理清楚，但这里不能代替医生诊断。",
+                follow_up_questions=["头痛从什么时候开始？目前影响生活到什么程度？"],
+            )
+        ]
+    )
+    consultation_id = create_consultation(client, auth_headers)
+
+    response = client.post(
+        f"/api/v1/pre-consultations/{consultation_id}/messages",
+        json={"content": "头痛一般需要说哪些情况？"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "collecting"
+    assert "不能代替医生诊断" in response.json()["agent_reply"]
+    assert "头痛从什么时候开始" in response.json()["agent_reply"]
 
 
 def test_emergency_cannot_be_reopened_as_summary(client, auth_headers) -> None:
@@ -229,7 +347,7 @@ def test_consultations_are_hidden_from_other_users(client, auth_headers) -> None
     assert get_response.json()["detail"]["code"] == "CONSULTATION_NOT_FOUND"
 
 
-def test_provider_failure_is_contract_503(client, auth_headers) -> None:
+def test_provider_failure_uses_safe_short_lived_fallback(client, auth_headers) -> None:
     client.app.state.preconsult_provider = FailingProvider()
     consultation_id = create_consultation(client, auth_headers)
     response = client.post(
@@ -237,8 +355,9 @@ def test_provider_failure_is_contract_503(client, auth_headers) -> None:
         json={"content": "头疼一天"},
         headers=auth_headers,
     )
-    assert response.status_code == 503
-    assert response.json()["detail"] == {
-        "code": "MODEL_UNAVAILABLE",
-        "message": "预问诊模型未配置或暂时不可用，请稍后重试",
-    }
+    assert response.status_code == 200
+    assert response.json()["status"] == "collecting"
+    assert response.json()["agent_reply"]
+    assert {"onset", "severity", "associated_symptoms", "medical_history"} <= set(
+        response.json()["missing_fields"]
+    )

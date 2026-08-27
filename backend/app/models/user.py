@@ -35,6 +35,11 @@ class User(Base):
         Enum(UserRole, native_enum=False, values_callable=lambda e: [x.value for x in e]),
         default=UserRole.PATIENT,
     )
+    # A hospital administrator is deliberately scoped to one hospital.  This
+    # avoids a generic role-to-resource join table and makes authorization cheap.
+    hospital_id: Mapped[int | None] = mapped_column(
+        ForeignKey("hospitals.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     status: Mapped[UserStatus] = mapped_column(
         Enum(UserStatus, native_enum=False, values_callable=lambda e: [x.value for x in e]),
         default=UserStatus.ACTIVE,
@@ -71,4 +76,3 @@ class PatientProfile(Base):
     current_medications: Mapped[str | None] = mapped_column(Text)
 
     user: Mapped[User] = relationship(back_populates="profile")
-

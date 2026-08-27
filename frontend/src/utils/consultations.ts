@@ -22,7 +22,9 @@ export function getConsultationUiPolicy(status: ConsultationStatus): Consultatio
 }
 
 export function isGroundedDepartmentRecommendation(result: DepartmentRecommendation, selectedHospitalId: number): boolean {
-  return result.hospital.id === selectedHospitalId && result.department !== null && result.citations.length > 0
+  // A verified structured hospital directory is sufficient for a candidate;
+  // citations remain available when the richer RAG evidence exists.
+  return result.hospital.id === selectedHospitalId && result.department !== null
 }
 
 export function formatRoutingConfidence(confidence: number): string {

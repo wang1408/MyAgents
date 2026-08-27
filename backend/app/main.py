@@ -9,13 +9,14 @@ from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.database import Database
 from app.integrations.amap import AmapAdapter
-from app.integrations.deepseek import HttpDeepSeekProvider
-from app.rag.embeddings import HttpEmbeddingProvider
-from app.rag.engine import HospitalRagEngine
-from app.rag.memory import HashEmbeddingProvider, InMemoryVectorStore
-from app.rag.qdrant import QdrantVectorStore
-from app.report.extraction import PrivateReportStorage, ReportExtractionPipeline
-from app.report.providers import FakeOcrProvider, HttpDeepSeekReportAgent, HttpPaddleOcrProvider
+from app.agents.pre_consultation.provider import HttpDeepSeekProvider
+from app.agents.report_interpretation.extraction import PrivateReportStorage, ReportExtractionPipeline
+from app.agents.report_interpretation.providers import FakeOcrProvider, HttpDeepSeekReportAgent, HttpPaddleOcrProvider
+from app.agents.shared.rag.embeddings import HttpEmbeddingProvider
+from app.agents.shared.rag.engine import HospitalRagEngine
+from app.agents.shared.rag.memory import HashEmbeddingProvider, InMemoryVectorStore
+from app.agents.shared.rag.qdrant import QdrantVectorStore
+from app.services.session_store import SessionStore
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -28,6 +29,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         report_storage.ensure_ready()
+        application.state.consultation_sessions.ensure_available()
+        application.state.report_sessions.ensure_available()
         if resolved_settings.create_database_tables:
             database.create_schema()
         yield
@@ -42,6 +45,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.database = database
     application.state.amap_adapter = AmapAdapter(resolved_settings)
     application.state.preconsult_provider = HttpDeepSeekProvider(resolved_settings)
+    # Agent conversation state is short-lived and must not become permanent PHI.
+    application.state.consultation_sessions = SessionStore(
+        resolved_settings.redis_url,
+        resolved_settings.consultation_session_ttl_seconds,
+    )
+    application.state.report_sessions = SessionStore(
+        resolved_settings.redis_url,
+        resolved_settings.report_session_ttl_seconds,
+    )
     if resolved_settings.environment == "test":
         application.state.rag_engine = HospitalRagEngine(
             HashEmbeddingProvider(resolved_settings.embedding_dimension),
@@ -105,7 +117,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @application.get("/health", tags=["system"])
-    def health() -> dict[str, str]:
+    async def health() -> dict[str, str]:
+        """Cheap async liveness probe; it performs no downstream I/O."""
         return {"status": "ok", "service": resolved_settings.app_name}
 
     return application

@@ -6,11 +6,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.errors import unauthorized
+from app.core.errors import api_error, unauthorized
 from app.core.security import decode_access_token
 from app.database import get_db
-from app.models.user import User, UserStatus
-from app.repositories.user_repository import UserRepository
+from app.models.user import User, UserRole, UserStatus
+from app.crud.user import UserRepository
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -42,3 +42,11 @@ def get_current_user(
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
+
+def require_hospital_knowledge_admin(user: CurrentUser) -> User:
+    if user.role not in {UserRole.HOSPITAL_ADMIN, UserRole.PLATFORM_ADMIN}:
+        raise api_error(403, "KNOWLEDGE_ADMIN_REQUIRED", "需要医院知识库管理员权限")
+    return user
+
+
+KnowledgeAdmin = Annotated[User, Depends(require_hospital_knowledge_admin)]

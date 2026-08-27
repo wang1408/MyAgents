@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -8,6 +9,23 @@ class Citation(BaseModel):
     document: str
     section: str
     chunk_id: int
+
+
+class KnowledgeDocumentView(BaseModel):
+    id: int
+    hospital_id: int
+    department_id: int | None
+    document_type: str
+    title: str
+    version: str
+    status: str
+    source_filename: str | None
+    file_name: str | None
+    content_type: str
+    uploaded_by_id: int | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class HospitalSelectionRequest(BaseModel):

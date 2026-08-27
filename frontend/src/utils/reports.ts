@@ -49,5 +49,7 @@ export function formatAbnormalFlag(flag: AbnormalFlag): string {
 }
 
 export function isGroundedFollowupRecommendation(result: ReportFollowupRecommendation, hospitalId: number): boolean {
-  return result.hospital.id === hospitalId && result.followup_department !== null && result.citations.length > 0
+  // A verified hospital directory can support a cautious candidate even before
+  // every newly imported department has been indexed into RAG.
+  return result.hospital.id === hospitalId && result.followup_department !== null
 }

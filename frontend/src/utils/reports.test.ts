@@ -23,11 +23,11 @@ describe('report safety UI policy', () => {
     expect(getConfidenceLevel(0.5).label).toBe('低置信度')
   })
 
-  it('uses report-relative abnormal labels and requires hospital citations for followup', () => {
+  it('uses report-relative abnormal labels and scopes followup to the selected hospital', () => {
     expect(formatAbnormalFlag('high')).toBe('高于报告范围')
     const result = { report_id: 1, hospital: { id: 2, name: '医院' }, followup_department: { id: 9, name: '内科', location: null, opening_hours: null }, confidence: 0.8, reason: '匹配', alternatives: [], citations: [{ document_id: 1, document: '范围', section: '内科', chunk_id: 2 }], disclaimer: '不构成诊断' }
     expect(isGroundedFollowupRecommendation(result, 2)).toBe(true)
-    expect(isGroundedFollowupRecommendation({ ...result, citations: [] }, 2)).toBe(false)
+    expect(isGroundedFollowupRecommendation({ ...result, citations: [] }, 2)).toBe(true)
     expect(isGroundedFollowupRecommendation(result, 3)).toBe(false)
   })
 })

@@ -10,13 +10,29 @@ class SensitiveDataFilter(logging.Filter):
         re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)"),
     )
 
-    def filter(self, record: logging.LogRecord) -> bool:
-        message = record.getMessage()
-        for pattern in self._patterns:
+    @classmethod
+    def _redact(cls, message: str) -> str:
+        for pattern in cls._patterns:
             if pattern.groups:
                 message = pattern.sub(r"\1[REDACTED]", message)
             else:
                 message = pattern.sub("[REDACTED]", message)
+        return message
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # Uvicorn's access formatter expects five positional arguments. Keep
+        # that structure intact while redacting its string values.
+        if record.name == "uvicorn.access":
+            if isinstance(record.msg, str):
+                record.msg = self._redact(record.msg)
+            if isinstance(record.args, tuple):
+                record.args = tuple(
+                    self._redact(item) if isinstance(item, str) else item
+                    for item in record.args
+                )
+            return True
+
+        message = self._redact(record.getMessage())
         record.msg = message
         record.args = ()
         return True

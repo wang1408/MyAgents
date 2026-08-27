@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.config import Settings
 from app.core.security import ProfileCipher, hash_password, verify_password
 from app.models.user import PatientProfile, User, UserStatus
-from app.repositories.user_repository import UserRepository
+from app.crud.user import UserRepository
 from app.schemas.auth import RegisterRequest
 from app.schemas.user import (
     CurrentUserResponse,
@@ -76,4 +76,3 @@ class UserService:
                 value = self.cipher.encrypt(value)
             setattr(user.profile, field, value)
         return self.repository.update_profile(user.profile)
-

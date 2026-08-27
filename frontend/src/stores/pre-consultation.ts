@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { AxiosError } from 'axios'
 
 import * as consultationApi from '@/api/pre-consultations'
 import type { ConsultationMessage, ConsultationSummary, DepartmentRecommendation, PreConsultationDetail } from '@/types/consultation'
@@ -50,16 +51,48 @@ export const usePreConsultationStore = defineStore('pre-consultation', () => {
   async function restore(): Promise<boolean> {
     const id = consultationSession.get()
     if (!id) return false
-    await load(id)
-    return true
+    try {
+      await load(id)
+      return true
+    } catch (error) {
+      // A TTL session naturally disappears after expiry or a development
+      // restart. It must not trap the UI in an unrecoverable 404 state.
+      if (error instanceof AxiosError && error.response?.status === 404) {
+        forget()
+        return false
+      }
+      throw error
+    }
   }
 
   async function send(content: string): Promise<void> {
     const current = consultation.value
     if (!current || !getConsultationUiPolicy(current.status).canSendMessage) throw new Error('CONSULTATION_SEND_BLOCKED')
+    // A Ctrl+Enter and a button click can arrive in the same render tick.
+    // Keep one authoritative turn per short-lived session.
+    if (sending.value) return
     sending.value = true
+    // Optimistic rows make the user's message visible before the model responds.
+    consultation.value = {
+      ...current,
+      messages: [...current.messages, { role: 'user', content }, { role: 'assistant', content: '' }],
+    }
     try {
-      const response = await consultationApi.sendPreConsultationMessage(current.id, content)
+      const onToken = (token: string) => {
+          const active = consultation.value
+          if (!active) return
+          const messages = [...active.messages]
+          const last = messages.at(-1)
+          if (last?.role === 'assistant') {
+            // Immutable replacement guarantees Vue observes every streamed chunk.
+            messages[messages.length - 1] = { ...last, content: last.content + token }
+            consultation.value = { ...active, messages }
+          }
+        }
+      // Fallback keeps older embedded clients and isolated test doubles compatible.
+      const response = consultationApi.streamPreConsultationMessage
+        ? await consultationApi.streamPreConsultationMessage(current.id, content, onToken)
+        : await consultationApi.sendPreConsultationMessage(current.id, content)
       const appended: ConsultationMessage[] = [
         ...current.messages,
         { role: 'user', content },
@@ -74,6 +107,32 @@ export const usePreConsultationStore = defineStore('pre-consultation', () => {
         missing_fields: response.missing_fields,
         summary: response.summary,
       }
+    } catch (error) {
+      // A proxy can close a valid SSE response after the server has completed
+      // the turn. Re-read the short-lived session before reporting failure so
+      // the user never has to resend the same medical information.
+      try {
+        const remote = await consultationApi.getPreConsultation(current.id)
+        const remoteMessages = remote.messages ?? []
+        if (remoteMessages.at(-1)?.role === 'assistant') {
+          const latestAssessment = remote.risk_assessments?.at(-1)
+          consultation.value = {
+            ...remote,
+            messages: remoteMessages,
+            summary: remote.summary ?? null,
+            matched_red_flags: remote.matched_red_flags ?? latestAssessment?.matched_rules ?? [],
+          }
+          return
+        }
+      } catch {
+        // Keep the original stream error; recovery is best-effort only.
+      }
+      // Remove the empty assistant placeholder but retain one local user row.
+      consultation.value = {
+        ...current,
+        messages: [...current.messages, { role: 'user', content }],
+      }
+      throw error
     } finally {
       sending.value = false
     }

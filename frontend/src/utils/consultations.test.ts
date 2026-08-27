@@ -29,7 +29,7 @@ describe('pre-consultation safety UI policy', () => {
     expect(formatRoutingConfidence(2)).toBe('100%')
   })
 
-  it('only displays department results grounded in the selected hospital', () => {
+  it('only displays department results scoped to the selected hospital', () => {
     const result: DepartmentRecommendation = {
       consultation_id: 1,
       hospital: { id: 1, name: '明德医院' },
@@ -42,6 +42,6 @@ describe('pre-consultation safety UI policy', () => {
     }
     expect(isGroundedDepartmentRecommendation(result, 1)).toBe(true)
     expect(isGroundedDepartmentRecommendation(result, 2)).toBe(false)
-    expect(isGroundedDepartmentRecommendation({ ...result, citations: [] }, 1)).toBe(false)
+    expect(isGroundedDepartmentRecommendation({ ...result, citations: [] }, 1)).toBe(true)
   })
 })

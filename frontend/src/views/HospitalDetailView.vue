@@ -5,10 +5,10 @@
     <template v-if="hospital">
       <div class="detail-hero">
         <div>
-          <div class="tag-row"><el-tag type="warning" effect="plain">演示数据</el-tag><el-tag v-if="hospital.emergency_available" type="danger" effect="plain">设有急诊</el-tag></div>
+          <div class="tag-row"><el-tag :type="hospitalDataTagType(hospital.verification_status)" effect="plain">{{ hospitalDataLabel(hospital.verification_status) }}</el-tag><el-tag v-if="hospital.emergency_available" type="danger" effect="plain">设有急诊</el-tag></div>
           <h1>{{ hospital.name }}</h1>
           <p>{{ formatHospitalType(hospital.hospital_type) }} · {{ hospital.level }}</p>
-          <p>{{ hospital.address }} · {{ hospital.phone }}</p>
+          <p>{{ hospital.address }} · {{ hospital.phone }}</p><small v-if="hospital.verification_date">核验日期：{{ hospital.verification_date }}</small>
         </div>
         <div class="detail-coordinate">{{ hospital.latitude }}, {{ hospital.longitude }}</div>
       </div>
@@ -24,7 +24,7 @@
           <el-button type="primary" :loading="knowledgeLoading" :disabled="!knowledgeQuestion" @click="askKnowledge">询问当前医院</el-button>
         </div>
         <div v-if="knowledgeResult" class="knowledge-answer">
-          <div class="tag-row"><el-tag type="warning" effect="plain">演示数据</el-tag><el-tag :type="groundedKnowledge ? 'success' : 'warning'">{{ groundedKnowledge ? '有资料依据' : '资料不足' }}</el-tag></div>
+          <div class="tag-row"><el-tag :type="hospitalDataTagType(hospital.verification_status)" effect="plain">{{ hospitalDataLabel(hospital.verification_status) }}</el-tag><el-tag :type="groundedKnowledge ? 'success' : 'warning'">{{ groundedKnowledge ? '有资料依据' : '资料不足' }}</el-tag></div>
           <p>{{ knowledgeResult.answer }}</p>
           <div v-if="groundedKnowledge" class="citation-list"><strong>当前医院资料来源</strong><ul><li v-for="citation in knowledgeResult.citations" :key="citation.chunk_id">《{{ citation.document }}》— {{ citation.section }}</li></ul></div>
           <el-alert v-else title="当前医院知识库没有可靠证据，请联系该院工作人员或导诊台确认。" type="warning" :closable="false" show-icon />
@@ -41,10 +41,10 @@
         />
         <div class="route-origin-grid">
           <el-form-item label="起点纬度（可手动输入）">
-            <el-input-number v-model="originLatitude" :min="-90" :max="90" :precision="6" controls-position="right" aria-label="路线起点纬度" />
+            <el-input-number v-model="originLatitude" :min="-90" :max="90" :step="0.000001" :precision="6" controls-position="right" aria-label="路线起点纬度" />
           </el-form-item>
           <el-form-item label="起点经度（可手动输入）">
-            <el-input-number v-model="originLongitude" :min="-180" :max="180" :precision="6" controls-position="right" aria-label="路线起点经度" />
+            <el-input-number v-model="originLongitude" :min="-180" :max="180" :step="0.000001" :precision="6" controls-position="right" aria-label="路线起点经度" />
           </el-form-item>
         </div>
         <div class="route-form">
@@ -67,7 +67,8 @@
           <article v-for="department in departments" :key="department.id" class="department-card">
             <h3>{{ department.name }} <small v-if="department.alias">{{ department.alias }}</small></h3>
             <p>{{ department.description }}</p>
-            <dl><dt>位置</dt><dd>{{ department.location }}</dd><dt>门诊时间</dt><dd>{{ department.opening_hours }}</dd><dt>联系电话</dt><dd>{{ department.phone }}</dd></dl>
+            <dl><dt>位置</dt><dd :class="{ 'detail-pending': isUnverifiedDepartmentDetail(department.location) }">{{ isUnverifiedDepartmentDetail(department.location) ? '待院内导诊确认' : formatDepartmentDetail(department.location, 'location') }}</dd><dt>门诊时间</dt><dd :class="{ 'detail-pending': isUnverifiedDepartmentDetail(department.opening_hours) }">{{ isUnverifiedDepartmentDetail(department.opening_hours) ? '以当日挂号安排为准' : formatDepartmentDetail(department.opening_hours, 'openingHours') }}</dd><dt>联系电话</dt><dd :class="{ 'detail-pending': isUnverifiedDepartmentDetail(department.phone) }">{{ isUnverifiedDepartmentDetail(department.phone) ? '请通过官网或挂号平台查询' : formatDepartmentDetail(department.phone, 'phone') }}</dd></dl>
+            <p v-if="isUnverifiedDepartmentDetail(department.location) || isUnverifiedDepartmentDetail(department.opening_hours) || isUnverifiedDepartmentDetail(department.phone)" class="department-pending-note">部分门诊信息待核验，请以医院当日安排为准。</p>
           </article>
         </div>
         <el-empty v-if="!departments.length && !loading" description="暂无启用科室资料" />
@@ -84,7 +85,7 @@ import { getHospital, getHospitalDepartments, getHospitalRoute, queryHospitalKno
 import { getApiErrorMessage } from '@/api/client'
 import { useHospitalStore } from '@/stores/hospitals'
 import type { HospitalDepartment, HospitalDetail, HospitalKnowledgeResponse, HospitalRoute, RouteMode } from '@/types/hospital'
-import { formatDuration, formatHospitalType, formatRouteMode, isGroundedHospitalKnowledge, toCoordinates, validateCoordinates } from '@/utils/hospitals'
+import { formatDepartmentDetail, formatDuration, formatHospitalType, formatRouteMode, hospitalDataLabel, hospitalDataTagType, isGroundedHospitalKnowledge, isUnverifiedDepartmentDetail, toCoordinates, validateCoordinates } from '@/utils/hospitals'
 
 const pageRoute = useRoute()
 const hospitalStore = useHospitalStore()

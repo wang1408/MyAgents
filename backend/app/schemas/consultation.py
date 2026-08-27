@@ -22,8 +22,8 @@ class ConsultationCreated(BaseModel):
     id: int
     status: ConsultationStatusValue
     risk_level: str | None
-    selected_hospital_id: None
-    recommended_department_id: None
+    selected_hospital_id: int | None
+    recommended_department_id: int | None
     created_at: datetime
     updated_at: datetime
 

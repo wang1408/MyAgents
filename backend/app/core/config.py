@@ -29,7 +29,9 @@ class Settings(BaseSettings):
     amap_request_timeout_seconds: float = 3.0
     deepseek_api_key: str | None = None
     deepseek_api_base_url: str = "https://api.deepseek.com"
-    deepseek_model: str = "deepseek-chat"
+    # This service uses the Chat Completions endpoint. DeepSeek V4 Flash is a
+    # Responses-API model, so use the Chat-Completions-compatible V4 Pro here.
+    deepseek_model: str = "deepseek-v4-pro"
     deepseek_request_timeout_seconds: float = 15.0
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None
@@ -41,6 +43,9 @@ class Settings(BaseSettings):
     rag_request_timeout_seconds: float = 5.0
     report_storage_path: str = "./data/private/reports"
     report_max_file_bytes: int = 10 * 1024 * 1024
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    consultation_session_ttl_seconds: int = 3600
+    report_session_ttl_seconds: int = 3600
     paddleocr_api_url: str | None = None
     paddleocr_api_key: str | None = None
     report_ocr_timeout_seconds: float = 15.0
@@ -70,6 +75,8 @@ class Settings(BaseSettings):
             problems.append("缺少 embedding provider URL 或 API Key")
         if not self.paddleocr_api_url:
             problems.append("缺少 PaddleOCR provider URL")
+        if not self.redis_url.startswith(("redis://", "rediss://", "unix://")):
+            problems.append("REDIS_URL 必须使用 redis://、rediss:// 或 unix://")
         from pathlib import Path
         if not (
             self.report_storage_path.startswith("/")

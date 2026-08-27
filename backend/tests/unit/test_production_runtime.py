@@ -58,3 +58,24 @@ def test_logging_filter_redacts_credentials_and_patient_identifiers():
     assert "abc" not in message and "xyz" not in message and "hello" not in message
     assert "13812345678" not in message and "11010519491231002X" not in message
     assert "[REDACTED]" in message
+
+
+def test_logging_filter_preserves_uvicorn_access_formatter_arguments():
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:50000", "GET", "/health", "1.1", 200),
+        None,
+    )
+
+    assert SensitiveDataFilter().filter(record)
+    assert record.args == (
+        "127.0.0.1:50000",
+        "GET",
+        "/health",
+        "1.1",
+        200,
+    )

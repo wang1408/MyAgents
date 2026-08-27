@@ -1,6 +1,6 @@
 from sqlalchemy import func, select
 
-from app.integrations.deepseek import CollectionOutput
+from app.agents.pre_consultation.provider import CollectionOutput
 from app.models.consultation import Consultation
 from app.models.report import ReportAgentRun, ReportInterpretation, ReportStatus
 
@@ -11,6 +11,7 @@ class CompleteJourneyPreconsultProvider:
         return CollectionOutput(
             extracted_state={
                 "chief_complaint": "持续咳嗽",
+                "onset": "三天前",
                 "duration": "3天",
                 "severity": "轻度",
                 "associated_symptoms": ["无呼吸困难"],

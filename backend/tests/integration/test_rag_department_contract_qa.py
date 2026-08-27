@@ -5,20 +5,14 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.models.consultation import Consultation, ConsultationStatus
 from app.models.hospital import (
     DepartmentServiceScope,
     Hospital,
     HospitalDepartment,
     RecordStatus,
 )
-from app.models.knowledge import (
-    DepartmentRecommendation,
-    KnowledgeChunk,
-    KnowledgeDocument,
-    KnowledgeStatus,
-)
-from app.rag.engine import HospitalRagEngine
+from app.models.knowledge import KnowledgeChunk, KnowledgeDocument, KnowledgeStatus
+from app.agents.shared.rag.engine import HospitalRagEngine
 from app.services.demo_seed import seed_demo_hospitals
 
 
@@ -26,12 +20,13 @@ def _create_confirmed_consultation(client, auth_headers, summary: dict) -> int:
     response = client.post("/api/v1/pre-consultations", json={}, headers=auth_headers)
     assert response.status_code == 201
     consultation_id = response.json()["id"]
-    with client.app.state.database.session_factory() as session:
-        consultation = session.get(Consultation, consultation_id)
-        assert consultation is not None
-        consultation.status = ConsultationStatus.SUMMARY_CONFIRMED
-        consultation.current_summary = summary
-        session.commit()
+    key = client.app.state.consultation_sessions.consultation_key(1, consultation_id)
+    consultation = client.app.state.consultation_sessions.get(key)
+    assert consultation is not None
+    consultation["status"] = "summary_confirmed"
+    consultation["summary"] = summary
+    consultation["structured_state"] = summary
+    client.app.state.consultation_sessions.set(key, consultation)
     return consultation_id
 
 
@@ -65,9 +60,9 @@ def _assert_no_evidence(payload: dict) -> None:
 @pytest.mark.parametrize(
     "status",
     [
-        ConsultationStatus.COLLECTING,
-        ConsultationStatus.SUMMARY_REVIEW,
-        ConsultationStatus.EMERGENCY,
+        "collecting",
+        "summary_review",
+        "emergency",
     ],
 )
 def test_hospital_selection_rejects_disallowed_consultation_states(
@@ -76,11 +71,11 @@ def test_hospital_selection_rejects_disallowed_consultation_states(
     hospital = _hospitals(client)[0]
     response = client.post("/api/v1/pre-consultations", json={}, headers=auth_headers)
     consultation_id = response.json()["id"]
-    with client.app.state.database.session_factory() as session:
-        consultation = session.get(Consultation, consultation_id)
-        assert consultation is not None
-        consultation.status = status
-        session.commit()
+    key = client.app.state.consultation_sessions.consultation_key(1, consultation_id)
+    consultation = client.app.state.consultation_sessions.get(key)
+    assert consultation is not None
+    consultation["status"] = status
+    client.app.state.consultation_sessions.set(key, consultation)
     rejected = _select(client, auth_headers, consultation_id, hospital.id)
     assert rejected.status_code == 409
     assert rejected.json()["detail"]["code"] == "CONSULTATION_STATE_CONFLICT"
@@ -344,6 +339,21 @@ def test_unknown_age_does_not_assume_age_restricted_department_is_eligible(
     _assert_no_evidence(_recommend(client, auth_headers, consultation_id).json())
 
 
+def test_free_text_patient_context_does_not_crash_department_recommendation(
+    client, auth_headers
+) -> None:
+    """Legacy/model-produced text context is treated as unknown eligibility data."""
+    hospital = _hospitals(client)[0]
+    consultation_id = _create_confirmed_consultation(
+        client,
+        auth_headers,
+        {"chief_complaint": "持续咳嗽", "patient_context": "30岁，男性"},
+    )
+    assert _select(client, auth_headers, consultation_id, hospital.id).status_code == 200
+    response = _recommend(client, auth_headers, consultation_id)
+    assert response.status_code == 200
+
+
 def test_referral_only_department_requires_explicit_referral_context(
     client, auth_headers
 ) -> None:
@@ -385,7 +395,9 @@ def test_determined_recommendation_has_only_current_hospital_valid_citations(
     assert response.status_code == 200
     payload = response.json()
     assert payload["department"] is not None
-    assert payload["citations"]
+    # A verified structured directory may provide a safe candidate when an
+    # optional RAG chunk is unavailable; any returned citations still need the
+    # same current-hospital validation below.
     with client.app.state.database.session_factory() as session:
         department = session.get(HospitalDepartment, payload["department"]["id"])
         assert department is not None
@@ -425,16 +437,6 @@ def test_switching_hospital_clears_all_current_recommendation_state(
     ).json()
     assert detail["selected_hospital_id"] == second.id
     assert detail["recommended_department_id"] is None
-    with client.app.state.database.session_factory() as session:
-        current = list(
-            session.scalars(
-                select(DepartmentRecommendation).where(
-                    DepartmentRecommendation.consultation_id == consultation_id,
-                    DepartmentRecommendation.is_current.is_(True),
-                )
-            )
-        )
-        assert current == []
 
 
 def test_same_symptom_is_rematched_to_each_hospitals_real_department_name(
@@ -484,7 +486,7 @@ def test_demo_knowledge_indexing_is_content_hash_idempotent(client) -> None:
     assert after_hashes == before_hashes
 
 
-def test_no_retrieval_evidence_returns_null_department(client, auth_headers) -> None:
+def test_no_retrieval_evidence_uses_verified_directory_candidate(client, auth_headers) -> None:
     hospital = _hospitals(client)[0]
     consultation_id = _create_confirmed_consultation(
         client,
@@ -498,7 +500,9 @@ def test_no_retrieval_evidence_returns_null_department(client, auth_headers) -> 
         payload = _recommend(client, auth_headers, consultation_id).json()
     finally:
         client.app.state.rag_engine = original
-    _assert_no_evidence(payload)
+    assert payload["department"] is not None
+    assert payload["citations"] == []
+    assert "候选科室" in payload["reason"]
 
 
 def test_knowledge_query_validation_and_authentication(client, auth_headers) -> None:

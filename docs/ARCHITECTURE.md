@@ -2,6 +2,26 @@
 
 ## 总体结构
 
+## 代码边界
+
+```text
+app/
+├── api/                 # 路由、鉴权依赖和 HTTP 契约适配
+├── services/            # 传统业务编排；不持有 SQL 查询实现
+├── crud/                # 仅数据库读写（原 repositories）
+├── models/              # SQLAlchemy 数据模型
+├── schemas/             # Pydantic 请求/响应契约
+├── integrations/        # 非 Agent 的第三方业务适配器（如高德）
+└── agents/
+    ├── pre_consultation/       # 预问诊 LangGraph、模型适配器和红旗规则
+    ├── report_interpretation/  # 报告提取、解释 Agent 和提供方适配器
+    └── shared/                 # 两个 Agent 共用的 RAG 与白名单工具
+```
+
+路由只创建 Service 并处理 HTTP；Service 调用 CRUD 完成持久化，或调用
+`agents/` 内受限的工作流。CRUD 不依赖 FastAPI、提示词或 Agent，Agent 也不
+直接处理 HTTP 请求。这样传统业务和智能体逻辑可以独立演进、测试和部署。
+
 ```mermaid
 flowchart LR
     U[Vue 3 Web] --> N[Nginx /api 代理]
@@ -23,6 +43,8 @@ flowchart LR
 ```
 
 后端采用模块化单体，认证、医院、预问诊、医院知识和报告解读共享数据库事务与权限边界，但两个 Agent 使用独立状态、提示约束、审计记录和输入数据。报告原文不会注入预问诊 Agent，预问诊自由文本也不会作为报告 Agent 的事实来源。
+
+预问诊使用 `FastAPI async endpoint → application service → LangGraph → async DeepSeek adapter` 的简洁调用链。模型网络 I/O 使用 `httpx.AsyncClient`；尚未迁移的同步 SQLAlchemy 仓储在异步路由中通过线程池隔离，避免阻塞事件循环。前端消息接口使用 POST SSE，事件顺序为 `accepted → token* → done`，其中 `done` 是更新会话状态的权威结构化结果；Nginx 需为该端点关闭响应缓冲。
 
 ## 科室推荐边界
 
@@ -50,4 +72,3 @@ flowchart TD
 ## 部署拓扑
 
 Compose 只向宿主机暴露前端 `8080`，MySQL、Qdrant 与后端仅连接内部网络。前端为非 root Nginx，后端为 UID/GID 10001；报告卷挂载到 `/data/private/reports`。启动顺序为数据库健康检查、迁移、可选幂等演示数据、应用健康检查和前端入口。
-

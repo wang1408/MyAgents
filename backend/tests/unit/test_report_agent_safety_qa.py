@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from app.report.agent import ReportAgent
-from app.report.providers import ReportAgentOutput
+from app.agents.report_interpretation.agent import ReportAgent
+from app.agents.report_interpretation.providers import ReportAgentOutput
 
 
 @pytest.mark.parametrize(
@@ -93,4 +93,3 @@ def test_report_agent_rejects_numeric_fact_not_present_in_confirmed_evidence() -
     )
     assert result == fallback
     assert repository.runs[0]["status"] == "degraded"
-

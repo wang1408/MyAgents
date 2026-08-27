@@ -1,6 +1,17 @@
 name: mediguide
 
 services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [mediguide_internal]
+
   mysql:
     image: mysql:8.4
     restart: unless-stopped
@@ -56,6 +67,7 @@ services:
       MEDIGUIDE_EMBEDDING_API_KEY: ${MEDIGUIDE_EMBEDDING_API_KEY:?Set MEDIGUIDE_EMBEDDING_API_KEY in .env}
       MEDIGUIDE_PADDLEOCR_API_URL: ${MEDIGUIDE_PADDLEOCR_API_URL:?Set MEDIGUIDE_PADDLEOCR_API_URL in .env}
       MEDIGUIDE_PADDLEOCR_API_KEY: ${MEDIGUIDE_PADDLEOCR_API_KEY:-}
+      MEDIGUIDE_REDIS_URL: redis://redis:6379/0
       MEDIGUIDE_REPORT_STORAGE_PATH: /data/private/reports
       MEDIGUIDE_SEED_DEMO_DATA: ${MEDIGUIDE_SEED_DEMO_DATA:-true}
     volumes:
@@ -64,6 +76,8 @@ services:
       mysql:
         condition: service_healthy
       qdrant:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test:

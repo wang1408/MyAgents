@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models.hospital import (
     DepartmentServiceScope,
     Hospital,
+    HospitalDataSource,
     HospitalDepartment,
     HospitalType,
     RecordStatus,
@@ -189,6 +190,8 @@ def seed_demo_hospitals(session: Session) -> None:
         ):
             setattr(hospital, field, item[field])
         hospital.status = RecordStatus.ACTIVE
+        hospital.data_source = HospitalDataSource.DEMO
+        hospital.verification_date = None
         session.flush()
 
         for department_seed in item["departments"]:
@@ -263,10 +266,13 @@ def _seed_demo_knowledge(session: Session) -> None:
                 title=title,
                 version="1.0",
                 effective_date=date(2026, 1, 1),
+                source_url="seed://demo",
             )
             session.add(document)
         document.status = KnowledgeStatus.ACTIVE
         document.expires_at = None
+        document.source_url = "seed://demo"
+        document.source_published_at = None
         session.flush()
 
         departments = list(

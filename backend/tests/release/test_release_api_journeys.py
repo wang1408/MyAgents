@@ -2,7 +2,7 @@
 
 from sqlalchemy import select
 
-from app.integrations.deepseek import CollectionOutput
+from app.agents.pre_consultation.provider import CollectionOutput
 from app.models.hospital import Hospital
 
 
@@ -214,4 +214,3 @@ def test_release_journey_report_confirm_interpret_select_and_switch(
     assert switched.status_code == 200
     assert switched.json()["followup_department_id"] is None
     assert switched.json()["status"] == "hospital_selected"
-

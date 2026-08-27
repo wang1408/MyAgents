@@ -6,6 +6,7 @@
         <RouterLink to="/pre-consultation">预问诊</RouterLink>
         <RouterLink to="/report-interpretation">报告解读</RouterLink>
         <RouterLink to="/hospitals">查找医院</RouterLink>
+        <RouterLink v-if="auth.user?.role === 'hospital_admin' || auth.user?.role === 'platform_admin'" to="/knowledge-base">知识库管理</RouterLink>
         <span>{{ auth.user?.profile?.nickname || auth.user?.username }}</span>
         <RouterLink to="/profile">个人资料</RouterLink>
         <el-button link type="primary" @click="handleLogout">退出登录</el-button>

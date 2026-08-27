@@ -1,7 +1,9 @@
+from datetime import date
 from enum import StrEnum
 
 from sqlalchemy import (
     Boolean,
+    Date,
     Enum,
     Float,
     ForeignKey,
@@ -24,6 +26,13 @@ class HospitalType(StrEnum):
 class RecordStatus(StrEnum):
     ACTIVE = "active"
     INACTIVE = "inactive"
+
+
+class HospitalDataSource(StrEnum):
+    """Distinguish official imports from the local demonstration seed."""
+
+    OFFICIAL_VERIFIED = "official_verified"
+    DEMO = "demo"
 
 
 class StandardClinicalDomain(Base):
@@ -67,6 +76,13 @@ class Hospital(Base):
         default=RecordStatus.ACTIVE,
         index=True,
     )
+    data_source: Mapped[HospitalDataSource] = mapped_column(
+        Enum(HospitalDataSource, native_enum=False, values_callable=lambda enum: [item.value for item in enum]),
+        default=HospitalDataSource.DEMO,
+        server_default=HospitalDataSource.DEMO.value,
+        index=True,
+    )
+    verification_date: Mapped[date | None] = mapped_column(Date)
     departments: Mapped[list["HospitalDepartment"]] = relationship(
         back_populates="hospital", cascade="all, delete-orphan"
     )

@@ -6,9 +6,11 @@ import { handleUnauthorized } from '@/utils/auth-session'
 
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api/v1',
-  headers: { 'Content-Type': 'application/json' },
   timeout: 15_000,
 })
+
+/** A server-provided, user-safe message from a non-Axios transport such as SSE. */
+export class UserFacingError extends Error {}
 
 apiClient.interceptors.request.use((config) => {
   const token = tokenStorage.get()
@@ -32,6 +34,9 @@ export function getApiErrorMessage(error: unknown): string {
     if (response?.detail?.message) return response.detail.message
     if (error.code === 'ECONNABORTED') return '请求超时，请稍后重试'
     if (!error.response) return '无法连接服务器，请检查网络或服务状态'
+  }
+  if (error instanceof UserFacingError) {
+    return error.message
   }
   return '请求失败，请稍后重试'
 }

@@ -85,12 +85,15 @@ a:hover { color: #0d4e45; }
 .department-card dl { display: grid; grid-template-columns: 76px 1fr; gap: 8px; margin-bottom: 0; }
 .department-card dt { color: #82938f; }
 .department-card dd { margin: 0; }
+.department-card .detail-pending { color: #6a7f79; font-size: 14px; }
+.department-pending-note { min-height: auto !important; margin: 14px 0 0; padding: 8px 10px; border-radius: 8px; background: #f6f8f7; color: #71847f !important; font-size: 12px; line-height: 1.5; }
 .loading-panel { background: #fff; padding: 36px; border-radius: 20px; }
 .consultation-view { max-width: 980px; margin: 0 auto; }
 .consultation-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 28px; margin-bottom: 24px; }
 .consultation-heading h1 { font-size: clamp(34px, 5vw, 52px); margin: 8px 0 12px; }
 .consultation-heading p:last-child { color: #657a75; line-height: 1.7; max-width: 760px; }
 .consultation-error { margin-top: 16px; }
+.temporary-memory-note { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: #657a75; font-size: 13px; }
 .consultation-error .el-alert__content { display: flex; align-items: center; gap: 14px; }
 .consultation-start { margin-top: 24px; text-align: center; padding: 32px; }
 .consultation-start p { color: #657a75; }
@@ -143,6 +146,31 @@ a:hover { color: #0d4e45; }
 .knowledge-query-form { display: flex; gap: 12px; }
 .knowledge-answer { margin-top: 20px; padding: 18px; border-radius: 14px; background: #f6f9f8; }
 .knowledge-answer > p { line-height: 1.8; }
+.knowledge-admin-view { max-width: 980px; margin: 0 auto; }
+.admin-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 24px; }
+.admin-hero h1 { margin: 8px 0 12px; font-size: clamp(34px, 5vw, 52px); letter-spacing: -.04em; }
+.admin-hero p:last-child { max-width: 650px; color: #657a75; line-height: 1.7; }
+.admin-upload-card, .admin-document-card { margin-top: 18px; }
+.admin-upload-card .el-card__header p, .admin-document-card .el-card__header p { margin: 6px 0 0; color: #657a75; }
+.admin-upload-card .el-alert { margin-bottom: 16px; }
+.admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 280px)); gap: 16px; }
+.admin-form-grid .el-input-number { width: 100%; }
+.knowledge-file-picker { min-height: 130px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 22px; border: 2px dashed #b8d2cb; border-radius: 16px; color: #28564e; background: #f7fbf9; cursor: pointer; text-align: center; }
+.knowledge-file-picker:hover { background: #eef7f4; border-color: #3d8f7f; }
+.knowledge-file-picker input { max-width: 100%; color: #657a75; }
+.knowledge-file-picker small { color: #71847f; overflow-wrap: anywhere; }
+.admin-upload-actions, .document-card-heading, .document-actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.admin-upload-actions { margin-top: 16px; }
+.admin-upload-actions small { color: #71847f; }
+.knowledge-document-list { display: grid; gap: 10px; }
+.knowledge-document-row { display: flex; align-items: center; gap: 14px; padding: 15px 4px; border-bottom: 1px solid #e1e9e6; }
+.knowledge-document-row:last-child { border-bottom: 0; }
+.document-file-mark { display: grid; place-items: center; flex: 0 0 38px; height: 44px; color: #176f61; background: #e8f4f0; border-radius: 10px; font-weight: 800; }
+.document-main { min-width: 0; flex: 1; }
+.document-main strong, .document-main p, .document-main small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.document-main p { margin: 5px 0; color: #657a75; font-size: 14px; }
+.document-main small { color: #82938f; }
+.document-actions { flex-shrink: 0; }
 .report-view { max-width: 1080px; margin: 0 auto; }
 .report-upload-card, .report-loading, .report-review-warning { margin-top: 22px; }
 .report-upload-card .el-card__header p, .report-source-card .el-card__header p, .report-machine-card .el-card__header p, .report-edit-card .el-card__header p, .report-interpretation-card .el-card__header p { color: #657a75; margin: 6px 0 0; }
@@ -195,6 +223,11 @@ a:hover { color: #0d4e45; }
   .hospital-option-actions { width: 100%; justify-content: space-between; }
   .confidence-badge { align-items: flex-start; }
   .knowledge-query-form { flex-direction: column; }
+  .admin-hero, .admin-upload-actions, .document-card-heading { align-items: flex-start; flex-direction: column; }
+  .admin-form-grid { grid-template-columns: 1fr; gap: 0; }
+  .knowledge-document-row { align-items: flex-start; flex-wrap: wrap; }
+  .document-main { max-width: calc(100% - 52px); }
+  .document-actions { width: 100%; justify-content: space-between; padding-left: 52px; }
   .summary-grid { grid-template-columns: 1fr; }
   .report-two-column, .report-edit-grid { grid-template-columns: 1fr; }
   .chat-message { max-width: 92%; }

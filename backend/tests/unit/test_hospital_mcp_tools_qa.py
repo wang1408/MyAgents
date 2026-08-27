@@ -3,7 +3,7 @@
 import pytest
 from sqlalchemy import select
 
-from app.mcp.hospital_tools import (
+from app.agents.shared.tools.hospital import (
     HospitalToolRegistry,
     ToolExecutionError,
 )
@@ -11,9 +11,9 @@ from app.models.consultation import Consultation, ConsultationStatus
 from app.models.hospital import Hospital, HospitalDepartment, RecordStatus
 from app.models.knowledge import KnowledgeDocument, ToolCallAudit
 from app.models.user import User
-from app.repositories.consultation_repository import ConsultationRepository
-from app.repositories.hospital_repository import HospitalRepository
-from app.repositories.knowledge_repository import KnowledgeRepository
+from app.crud.consultation import ConsultationRepository
+from app.crud.hospital import HospitalRepository
+from app.crud.knowledge import KnowledgeRepository
 from app.schemas.knowledge import ToolContext
 from app.schemas.hospital import HospitalDepartmentList
 from app.schemas.knowledge import (

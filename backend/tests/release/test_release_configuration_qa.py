@@ -69,7 +69,7 @@ def test_root_dockerignore_excludes_secrets_dependencies_and_runtime_data() -> N
     for pattern in required:
         assert pattern in ignore, f".dockerignore does not exclude {pattern}"
     assert "data/private" in ignore or "**/private" in ignore
-    assert "!.env.example" in ignore
+    assert "!.env" in ignore
 
 
 def test_backend_image_is_nonroot_healthchecked_and_does_not_copy_secrets() -> None:

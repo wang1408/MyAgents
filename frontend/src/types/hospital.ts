@@ -1,5 +1,5 @@
 export type HospitalType = 'general' | 'maternal' | 'children' | string
-export type VerificationStatus = 'structured_data' | string
+export type VerificationStatus = 'official_verified' | 'demo' | string
 export type RouteMode = 'driving' | 'walking' | 'transit'
 export type RouteStatus = 'available' | 'navigation_only'
 
@@ -20,6 +20,7 @@ export interface NearbyHospital {
   emergency_available: boolean
   matched_capability: string | null
   verification_status: VerificationStatus | null
+  verification_date: string | null
 }
 
 export interface NearbyHospitalResponse {
@@ -39,6 +40,8 @@ export interface HospitalDetail {
   introduction: string
   emergency_available: boolean
   status: 'active' | string
+  verification_status: VerificationStatus
+  verification_date: string | null
 }
 
 export interface HospitalDepartment {

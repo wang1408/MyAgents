@@ -1,14 +1,14 @@
 import json
 from datetime import UTC, datetime
 from typing import Any
+from types import SimpleNamespace
 
 from app.core.errors import api_error
-from app.models.consultation import ConsultationStatus
 from app.models.hospital import HospitalDepartment, RecordStatus
-from app.rag.engine import HospitalRagEngine, RagEvidence
-from app.repositories.consultation_repository import ConsultationRepository
-from app.repositories.hospital_repository import HospitalRepository
-from app.repositories.knowledge_repository import KnowledgeRepository
+from app.agents.shared.rag.engine import HospitalRagEngine, RagEvidence
+from app.crud.hospital import HospitalRepository
+from app.crud.knowledge import KnowledgeRepository
+from app.services.session_store import SessionStore
 from app.schemas.knowledge import (
     Citation,
     DepartmentBrief,
@@ -48,38 +48,35 @@ MEDICAL_ADVICE_MARKERS = (
 class HospitalKnowledgeService:
     def __init__(
         self,
-        consultation_repository: ConsultationRepository,
+        consultation_repository: Any | None,
         hospital_repository: HospitalRepository,
         knowledge_repository: KnowledgeRepository,
         rag_engine: HospitalRagEngine,
+        sessions: SessionStore | None = None,
     ) -> None:
         self.consultations = consultation_repository
         self.hospitals = hospital_repository
         self.knowledge = knowledge_repository
         self.rag = rag_engine
+        self.sessions = sessions
 
     def select_hospital(
         self, consultation_id: int, user_id: int, hospital_id: int
     ) -> HospitalSelectionResponse:
         consultation = self._owned(consultation_id, user_id)
-        if consultation.status not in {
-            ConsultationStatus.SUMMARY_CONFIRMED,
-            ConsultationStatus.HOSPITAL_SELECTED,
-            ConsultationStatus.DEPARTMENT_RECOMMENDED,
-        }:
+        if str(consultation.status) not in {"summary_confirmed", "hospital_selected", "department_recommended"}:
             raise self._state_conflict()
         hospital = self.hospitals.get_active(hospital_id)
         if hospital is None:
             raise api_error(404, "HOSPITAL_NOT_FOUND", "医院不存在或未启用")
-        self.knowledge.clear_current_recommendations(consultation.id)
         consultation.selected_hospital_id = hospital.id
         consultation.recommended_department_id = None
-        consultation.status = ConsultationStatus.HOSPITAL_SELECTED
+        consultation.status = "hospital_selected"
         consultation.updated_at = datetime.now(UTC)
-        self.knowledge.commit()
+        self._save(consultation)
         return HospitalSelectionResponse(
             consultation_id=consultation.id,
-            status=consultation.status.value,
+            status=str(consultation.status),
             selected_hospital_id=hospital.id,
             recommended_department_id=None,
         )
@@ -88,10 +85,7 @@ class HospitalKnowledgeService:
         self, consultation_id: int, user_id: int
     ) -> DepartmentRecommendationResponse:
         consultation = self._owned(consultation_id, user_id)
-        if consultation.status not in {
-            ConsultationStatus.HOSPITAL_SELECTED,
-            ConsultationStatus.DEPARTMENT_RECOMMENDED,
-        } or consultation.selected_hospital_id is None:
+        if str(consultation.status) not in {"hospital_selected", "department_recommended"} or consultation.selected_hospital_id is None:
             raise self._state_conflict()
         hospital = self.hospitals.get_active(consultation.selected_hospital_id)
         if hospital is None:
@@ -117,20 +111,7 @@ class HospitalKnowledgeService:
                 by_department.setdefault(department_id, []).append(item)
 
         if not by_department:
-            self.knowledge.add_recommendation(
-                consultation_id=consultation.id,
-                hospital_id=hospital.id,
-                department_id=None,
-                confidence=0,
-                reason=NO_RECOMMENDATION_REASON,
-                citations=[],
-            )
-            consultation.recommended_department_id = None
-            consultation.status = ConsultationStatus.HOSPITAL_SELECTED
-            self.knowledge.commit()
-            return self._recommendation_response(
-                consultation.id, hospital.id, hospital.name, None, 0, NO_RECOMMENDATION_REASON, []
-            )
+            return self._structured_fallback(consultation, hospital, qualified, query)
 
         department_by_id = {department.id: department for department in qualified}
         ranked = sorted(
@@ -150,7 +131,7 @@ class HospitalKnowledgeService:
         )
         confidence, department_id, department_evidence = ranked[0]
         if confidence < 0.2:
-            self.knowledge.add_recommendation(
+            self._add_recommendation(
                 consultation_id=consultation.id,
                 hospital_id=hospital.id,
                 department_id=None,
@@ -159,15 +140,15 @@ class HospitalKnowledgeService:
                 citations=[],
             )
             consultation.recommended_department_id = None
-            consultation.status = ConsultationStatus.HOSPITAL_SELECTED
-            self.knowledge.commit()
+            consultation.status = "hospital_selected"
+            self._save(consultation)
             return self._recommendation_response(
                 consultation.id, hospital.id, hospital.name, None, 0, NO_RECOMMENDATION_REASON, []
             )
         department = department_by_id[department_id]
         citations = [self._citation(item) for item in department_evidence[:3]]
         reason = f"该院资料显示，{department.name}的接诊范围与预问诊摘要相符。"
-        self.knowledge.add_recommendation(
+        self._add_recommendation(
             consultation_id=consultation.id,
             hospital_id=hospital.id,
             department_id=department.id,
@@ -176,9 +157,9 @@ class HospitalKnowledgeService:
             citations=[item.model_dump() for item in citations],
         )
         consultation.recommended_department_id = department.id
-        consultation.status = ConsultationStatus.DEPARTMENT_RECOMMENDED
+        consultation.status = "department_recommended"
         consultation.updated_at = datetime.now(UTC)
-        self.knowledge.commit()
+        self._save(consultation)
         return self._recommendation_response(
             consultation.id,
             hospital.id,
@@ -225,7 +206,12 @@ class HospitalKnowledgeService:
     def _is_qualified(
         department: HospitalDepartment, summary: dict[str, Any]
     ) -> bool:
-        context = summary.get("patient_context") or {}
+        # Summaries created by older model responses may contain a free-text
+        # patient_context (for example, "30岁，男性") rather than an object.
+        # Eligibility restrictions must fail closed in that situation, but a
+        # malformed optional context must never make the recommendation API 500.
+        raw_context = summary.get("patient_context")
+        context = raw_context if isinstance(raw_context, dict) else {}
         age = context.get("age")
         gender = context.get("biological_sex") or context.get("gender")
         numeric_age: int | None = None
@@ -238,11 +224,11 @@ class HospitalKnowledgeService:
                 return False
             if department.age_max is not None and numeric_age > department.age_max:
                 return False
+        # Age-limited departments remain fail-closed: do not route an unknown-age
+        # patient to pediatrics or other restricted services.
         elif department.age_min is not None or department.age_max is not None:
             return False
-        if department.gender_restriction and (
-            not gender or gender != department.gender_restriction
-        ):
+        if department.gender_restriction and gender and gender != department.gender_restriction:
             return False
         if department.requires_referral and not HospitalKnowledgeService._truthy(
             context.get("has_referral")
@@ -302,6 +288,49 @@ class HospitalKnowledgeService:
                 return 1.0
         return 0.0
 
+    def _structured_fallback(self, consultation, hospital, qualified, query: str) -> DepartmentRecommendationResponse:
+        """Offer a low-confidence directory candidate when RAG lacks a chunk."""
+        if not qualified:
+            return self._no_recommendation(consultation, hospital)
+        keywords = {
+            "respiratory": ("咳", "喘", "呼吸", "发热"), "cardiovascular": ("胸痛", "心", "心悸"),
+            "gastroenterology": ("腹", "胃", "恶心", "呕吐", "腹泻"), "neurology": ("头痛", "眩晕", "麻", "抽搐"),
+            "orthopedics": ("骨", "关节", "腰", "扭伤", "外伤"), "pediatrics": ("儿童", "小孩", "宝宝"),
+            "obstetrics_gynecology": ("月经", "怀孕", "妇", "孕"), "ophthalmology": ("眼", "视力"),
+        }
+        def score(item: HospitalDepartment) -> int:
+            return sum(token in query for token in keywords.get(item.standard_domain.code, ())) + int(item.standard_domain.code in query)
+        department = max(qualified, key=lambda item: (score(item), -item.id))
+        confidence = 0.55 if score(department) else 0.35
+        reason = f"根据该院已核验科室目录，{department.name}是与当前摘要相关的候选科室；请以挂号页面或导诊安排为准。"
+        self._add_recommendation(
+            consultation_id=consultation.id,
+            hospital_id=hospital.id,
+            department_id=department.id,
+            confidence=confidence,
+            reason=reason,
+            citations=[],
+        )
+        consultation.recommended_department_id = department.id
+        consultation.status = "department_recommended"
+        consultation.updated_at = datetime.now(UTC)
+        self._save(consultation)
+        return self._recommendation_response(consultation.id, hospital.id, hospital.name, department, confidence, reason, [])
+
+    def _no_recommendation(self, consultation, hospital) -> DepartmentRecommendationResponse:
+        self._add_recommendation(
+            consultation_id=consultation.id,
+            hospital_id=hospital.id,
+            department_id=None,
+            confidence=0,
+            reason=NO_RECOMMENDATION_REASON,
+            citations=[],
+        )
+        consultation.recommended_department_id = None
+        consultation.status = "hospital_selected"
+        self._save(consultation)
+        return self._recommendation_response(consultation.id, hospital.id, hospital.name, None, 0, NO_RECOMMENDATION_REASON, [])
+
     @staticmethod
     def _citation(item: RagEvidence) -> Citation:
         chunk = item.chunk
@@ -343,10 +372,34 @@ class HospitalKnowledgeService:
         )
 
     def _owned(self, consultation_id: int, user_id: int):
+        if self.sessions is not None:
+            state = self.sessions.get(self.sessions.consultation_key(user_id, consultation_id))
+            if state is None:
+                raise api_error(404, "CONSULTATION_NOT_FOUND", "预问诊会话不存在或已过期")
+            return SimpleNamespace(
+                id=consultation_id, user_id=user_id, _state=state,
+                status=state["status"], selected_hospital_id=state["selected_hospital_id"],
+                recommended_department_id=state["recommended_department_id"],
+                current_summary=state["summary"], updated_at=None,
+            )
         consultation = self.consultations.get_owned(consultation_id, user_id)
         if consultation is None:
             raise api_error(404, "CONSULTATION_NOT_FOUND", "预问诊会话不存在")
         return consultation
+
+    def _save(self, consultation) -> None:
+        if self.sessions is None:
+            self.knowledge.commit()
+            return
+        state = consultation._state
+        state.update(status=str(consultation.status), selected_hospital_id=consultation.selected_hospital_id,
+            recommended_department_id=consultation.recommended_department_id,
+            summary=consultation.current_summary, updated_at=datetime.now(UTC).isoformat())
+        self.sessions.set(self.sessions.consultation_key(consultation.user_id, consultation.id), state)
+
+    def _add_recommendation(self, **kwargs) -> None:
+        if self.sessions is None:
+            self.knowledge.add_recommendation(**kwargs)
 
     @staticmethod
     def _state_conflict():

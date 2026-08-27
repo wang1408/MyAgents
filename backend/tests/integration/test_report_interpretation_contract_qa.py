@@ -17,8 +17,8 @@ from app.models.report import (
     ReportInterpretation,
     ReportStatus,
 )
-from app.rag.engine import HospitalRagEngine
-from app.report.providers import OcrResult, ProviderUnavailable
+from app.agents.report_interpretation.providers import OcrResult, ProviderUnavailable
+from app.agents.shared.rag.engine import HospitalRagEngine
 
 
 def _upload(client, headers, *, name="report.txt", content=None, mime="text/plain"):

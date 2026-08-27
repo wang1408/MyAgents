@@ -3,7 +3,7 @@ import type { NearbyHospital } from '@/types/hospital'
 import { formatDuration, formatHospitalType, formatRouteMode, isGroundedHospitalKnowledge, sortHospitalsByDistance, toCoordinates, validateCoordinates } from './hospitals'
 
 function hospital(id: number, distance: number): NearbyHospital {
-  return { id, distance_km: distance, name: `医院${id}`, level: '三级', hospital_type: 'general', address: '演示地址', latitude: 0, longitude: 0, emergency_available: false, matched_capability: null, verification_status: null }
+  return { id, distance_km: distance, name: `医院${id}`, level: '三级', hospital_type: 'general', address: '演示地址', latitude: 0, longitude: 0, emergency_available: false, matched_capability: null, verification_status: null, verification_date: null }
 }
 
 describe('hospital presentation utilities', () => {

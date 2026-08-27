@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.integrations.deepseek import CollectionOutput
+from app.agents.pre_consultation.provider import CollectionOutput
 
 
 class RecordingProvider:
@@ -150,7 +150,11 @@ def test_emergency_and_confirmed_states_cannot_accept_more_messages(
 
     summary_provider = RecordingProvider(
         CollectionOutput(
-            extracted_state={"chief_complaint": "咳嗽"},
+                extracted_state={
+                    "chief_complaint": "咳嗽", "onset": "三天前", "duration": "3天",
+                    "severity": "轻微", "trend": "无明显变化", "associated_symptoms": ["无"],
+                    "medical_history": "无", "allergies": "无", "current_medications": "无",
+                },
             missing_fields=[],
             follow_up_questions=[],
             ready_for_summary=True,
@@ -181,7 +185,11 @@ def test_other_user_cannot_update_summary_and_owner_data_is_unchanged(
 ):
     provider = RecordingProvider(
         CollectionOutput(
-            extracted_state={"chief_complaint": "咳嗽"},
+            extracted_state={
+                "chief_complaint": "咳嗽", "onset": "三天前", "duration": "3天",
+                "severity": "轻微", "trend": "无明显变化", "associated_symptoms": ["无"],
+                "medical_history": "无", "allergies": "无", "current_medications": "无",
+            },
             missing_fields=[],
             follow_up_questions=[],
             ready_for_summary=True,

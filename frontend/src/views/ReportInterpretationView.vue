@@ -119,18 +119,18 @@
           </el-alert>
           <div v-else class="consultation-hospital-list">
             <article v-for="hospital in hospitalStore.items" :key="hospital.id" :class="['consultation-hospital-option', { 'is-selected': store.result.selected_hospital_id === hospital.id }]">
-              <div><div class="tag-row"><el-tag type="warning" effect="plain">演示数据</el-tag><el-tag v-if="store.result.selected_hospital_id === hospital.id" type="success">当前医院</el-tag></div><h3>{{ hospital.name }}</h3><p>{{ hospital.address }}</p></div>
+              <div><div class="tag-row"><el-tag :type="hospitalDataTagType(hospital.verification_status)" effect="plain">{{ hospitalDataLabel(hospital.verification_status) }}</el-tag><el-tag v-if="store.result.selected_hospital_id === hospital.id" type="success">当前医院</el-tag></div><h3>{{ hospital.name }}</h3><p>{{ hospital.address }}</p></div>
               <el-button type="primary" :loading="store.selectingHospital && pendingHospitalId === hospital.id" :disabled="store.selectingHospital || store.recommending" @click="selectHospital(hospital.id)">{{ store.result.selected_hospital_id === hospital.id ? '重新匹配' : '选择并匹配' }}</el-button>
             </article>
           </div>
-          <div v-if="selectedHospital" class="selected-hospital-banner"><el-tag type="warning" effect="plain">演示数据</el-tag><div><strong>当前复诊医院：{{ selectedHospital.name }}</strong><p>{{ selectedHospital.address }} · {{ selectedHospital.phone }}</p></div></div>
+          <div v-if="selectedHospital" class="selected-hospital-banner"><el-tag :type="hospitalDataTagType(selectedHospital.verification_status)" effect="plain">{{ hospitalDataLabel(selectedHospital.verification_status) }}</el-tag><div><strong>当前复诊医院：{{ selectedHospital.name }}</strong><p>{{ selectedHospital.address }} · {{ selectedHospital.phone }}</p></div></div>
           <div v-if="store.recommending" class="recommendation-loading"><el-skeleton :rows="4" animated /></div>
           <template v-else-if="store.followupRecommendation && store.result.selected_hospital_id !== null">
             <div v-if="isGroundedFollowupRecommendation(store.followupRecommendation, store.result.selected_hospital_id)" class="recommendation-result">
               <div class="recommendation-title-row"><div><p class="eyebrow">该院复诊科室建议</p><h2>{{ store.followupRecommendation.followup_department?.name }}</h2></div><div class="confidence-badge"><strong>{{ confidencePercent(store.followupRecommendation.confidence) }}</strong><span>院内科室匹配参考分</span></div></div>
               <el-alert title="该分数只表示当前医院资料与确认报告证据的匹配程度，不代表疾病概率或诊断准确率。" type="info" :closable="false" />
               <p>{{ store.followupRecommendation.reason }}</p>
-              <dl class="recommendation-details"><dt>位置</dt><dd>{{ store.followupRecommendation.followup_department?.location || '请联系医院确认' }}</dd><dt>门诊时间</dt><dd>{{ store.followupRecommendation.followup_department?.opening_hours || '请联系医院确认' }}</dd></dl>
+              <dl class="recommendation-details"><dt>位置</dt><dd>{{ formatDepartmentDetail(store.followupRecommendation.followup_department?.location, 'location') }}</dd><dt>门诊时间</dt><dd>{{ formatDepartmentDetail(store.followupRecommendation.followup_department?.opening_hours, 'openingHours') }}</dd></dl>
               <div class="citation-list"><strong>当前医院资料来源</strong><ul><li v-for="citation in store.followupRecommendation.citations" :key="citation.chunk_id">《{{ citation.document }}》— {{ citation.section }}</li></ul></div>
               <p class="medical-disclaimer">{{ store.followupRecommendation.disclaimer }}</p>
             </div>
@@ -151,6 +151,7 @@ import { useHospitalStore } from '@/stores/hospitals'
 import { useReportInterpretationStore } from '@/stores/report-interpretation'
 import type { EditableReportIndicator, ReportExtractionUpdate } from '@/types/report'
 import type { HospitalDetail } from '@/types/hospital'
+import { formatDepartmentDetail, hospitalDataLabel, hospitalDataTagType } from '@/utils/hospitals'
 import { formatAbnormalFlag, getConfidenceLevel, isGroundedFollowupRecommendation, validateReportFile } from '@/utils/reports'
 
 type RetryAction = 'restore' | 'upload' | 'confirm' | 'interpret' | 'select' | 'recommend'

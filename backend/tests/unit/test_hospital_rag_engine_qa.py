@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from app.rag.engine import HospitalRagEngine, VectorMatch
+from app.agents.shared.rag.engine import HospitalRagEngine, VectorMatch
 
 
 class StaticEmbedding:
@@ -93,4 +93,3 @@ def test_unconfigured_or_empty_retrieval_cannot_report_evidence() -> None:
         "query", hospital_id=1, eligible_chunks=[]
     ) == []
     assert store.upserted == []
-

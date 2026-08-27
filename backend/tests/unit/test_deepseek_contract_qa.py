@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.integrations.deepseek import CollectionOutput, DeepSeekError, HttpDeepSeekProvider
+from app.agents.pre_consultation.provider import CollectionOutput, DeepSeekError, HttpDeepSeekProvider
 
 
 def provider() -> HttpDeepSeekProvider:

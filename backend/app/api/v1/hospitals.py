@@ -4,9 +4,8 @@ from fastapi import APIRouter, Query, Request
 
 from app.api.dependencies import CurrentUser, DbSession
 from app.integrations.amap import AmapAdapter
-from app.repositories.hospital_repository import HospitalRepository
-from app.repositories.consultation_repository import ConsultationRepository
-from app.repositories.knowledge_repository import KnowledgeRepository
+from app.crud.hospital import HospitalRepository
+from app.crud.knowledge import KnowledgeRepository
 from app.schemas.hospital import (
     HospitalDepartmentList,
     HospitalDetail,
@@ -31,10 +30,11 @@ def _service(db: DbSession, request: Request) -> HospitalService:
 
 def _knowledge_service(db: DbSession, request: Request) -> HospitalKnowledgeService:
     return HospitalKnowledgeService(
-        ConsultationRepository(db),
+        None,
         HospitalRepository(db),
         KnowledgeRepository(db),
         request.app.state.rag_engine,
+        request.app.state.consultation_sessions,
     )
 
 

@@ -3,7 +3,13 @@ from math import asin, cos, radians, sin, sqrt
 from app.core.errors import api_error
 from app.integrations.amap import AmapAdapter, RouteMode
 from app.models.hospital import Hospital, HospitalDepartment, RecordStatus
-from app.repositories.hospital_repository import HospitalRepository
+from app.services.department_display import (
+    UNVERIFIED_LOCATION,
+    UNVERIFIED_OPENING_HOURS,
+    UNVERIFIED_PHONE,
+    display_department_value,
+)
+from app.crud.hospital import HospitalRepository
 from app.schemas.hospital import (
     HospitalDepartmentItem,
     HospitalDepartmentList,
@@ -60,7 +66,8 @@ class HospitalService:
                     matched_capability=(
                         f"具有{domain_name}相关服务能力" if domain_name else None
                     ),
-                    verification_status="structured_data",
+                    verification_status=hospital.data_source.value,
+                    verification_date=hospital.verification_date,
                 )
             )
         items.sort(key=lambda item: item.distance_km)
@@ -80,6 +87,8 @@ class HospitalService:
             introduction=hospital.introduction,
             emergency_available=hospital.emergency_available,
             status=hospital.status.value,
+            verification_status=hospital.data_source.value,
+            verification_date=hospital.verification_date,
         )
 
     def departments(self, hospital_id: int) -> HospitalDepartmentList:
@@ -92,9 +101,10 @@ class HospitalService:
                 alias=department.alias,
                 standard_domain_code=department.standard_domain.code,
                 description=department.description,
-                location=department.location,
-                phone=department.phone,
-                opening_hours=department.opening_hours,
+                # Return safe text even for legacy rows imported before defaults existed.
+                location=display_department_value(department.location, UNVERIFIED_LOCATION),
+                phone=display_department_value(department.phone, UNVERIFIED_PHONE),
+                opening_hours=display_department_value(department.opening_hours, UNVERIFIED_OPENING_HOURS),
                 age_min=department.age_min,
                 age_max=department.age_max,
                 gender_restriction=department.gender_restriction,

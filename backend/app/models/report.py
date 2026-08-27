@@ -54,7 +54,10 @@ class ReportExtractionRevision(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     report_id: Mapped[int] = mapped_column(ForeignKey("report_interpretations.id", ondelete="CASCADE"), index=True)
     revision_number: Mapped[int] = mapped_column(Integer)
-    raw_text: Mapped[str] = mapped_column(Text)
+    # MySQL TEXT is limited to 64 KiB, which is too small for many text-layer
+    # PDFs (especially Chinese documents).  This compiles to MEDIUMTEXT on
+    # MySQL while remaining a regular TEXT affinity on SQLite test databases.
+    raw_text: Mapped[str] = mapped_column(Text(length=16_777_215))
     extraction_confidence: Mapped[float] = mapped_column(Float)
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

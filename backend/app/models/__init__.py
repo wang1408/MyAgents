@@ -1,13 +1,4 @@
 from app.models.base import Base
-from app.models.consultation import (
-    Consultation,
-    ConsultationMessage,
-    ConsultationStatus,
-    ConsultationStructuredState,
-    MessageRole,
-    RiskAssessment,
-    SummaryRevision,
-)
 from app.models.hospital import (
     DepartmentServiceScope,
     Hospital,
@@ -17,7 +8,6 @@ from app.models.hospital import (
     StandardClinicalDomain,
 )
 from app.models.knowledge import (
-    DepartmentRecommendation,
     KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeStatus,
@@ -37,11 +27,6 @@ from app.models.report import (
 
 __all__ = [
     "Base",
-    "Consultation",
-    "ConsultationMessage",
-    "ConsultationStatus",
-    "ConsultationStructuredState",
-    "DepartmentRecommendation",
     "DepartmentServiceScope",
     "Hospital",
     "HospitalDepartment",
@@ -49,12 +34,9 @@ __all__ = [
     "KnowledgeChunk",
     "KnowledgeDocument",
     "KnowledgeStatus",
-    "MessageRole",
     "PatientProfile",
     "RecordStatus",
-    "RiskAssessment",
     "StandardClinicalDomain",
-    "SummaryRevision",
     "ToolCallAudit",
     "User",
     "UserRole",

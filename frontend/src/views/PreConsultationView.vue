@@ -15,6 +15,7 @@
       :closable="false"
       show-icon
     />
+    <div class="temporary-memory-note"><el-tag type="info" effect="plain">临时会话</el-tag><span>本次对话仅在短期会话窗口内保留，用于完成当前预问诊；请在会话结束前确认摘要。</span></div>
 
     <el-alert v-if="errorMessage" class="consultation-error" :title="errorMessage" type="error" :closable="false" show-icon>
       <template #default>
@@ -63,7 +64,7 @@
           </div>
           <article v-for="(message, index) in store.consultation.messages" :key="message.id ?? index" :class="['chat-message', `chat-message--${message.role}`]">
             <span>{{ message.role === 'user' ? '你' : '预问诊助手' }}</span>
-            <p>{{ message.content }}</p>
+            <p>{{ message.content || '正在整理你的症状信息…' }}</p>
           </article>
         </div>
 
@@ -118,7 +119,7 @@
         <div v-else class="consultation-hospital-list">
           <article v-for="candidate in hospitalStore.items" :key="candidate.id" :class="['consultation-hospital-option', { 'is-selected': store.consultation.selected_hospital_id === candidate.id }]">
             <div>
-              <div class="tag-row"><el-tag type="warning" effect="plain">演示数据</el-tag><el-tag v-if="store.consultation.selected_hospital_id === candidate.id" type="success">当前医院</el-tag></div>
+              <div class="tag-row"><el-tag :type="hospitalDataTagType(candidate.verification_status)" effect="plain">{{ hospitalDataLabel(candidate.verification_status) }}</el-tag><el-tag v-if="store.consultation.selected_hospital_id === candidate.id" type="success">当前医院</el-tag></div>
               <h3>{{ candidate.name }}</h3>
               <p>{{ formatHospitalType(candidate.hospital_type) }} · {{ candidate.distance_km.toFixed(1) }} 公里</p>
               <small v-if="candidate.matched_capability">候选服务能力：{{ candidate.matched_capability }}。这不是最终科室推荐。</small>
@@ -132,7 +133,7 @@
           </article>
         </div>
         <div v-if="selectedHospital" class="selected-hospital-banner">
-          <el-tag type="warning" effect="plain">演示数据</el-tag>
+          <el-tag :type="hospitalDataTagType(selectedHospital.verification_status)" effect="plain">{{ hospitalDataLabel(selectedHospital.verification_status) }}</el-tag>
           <div><strong>当前医院：{{ selectedHospital.name }}</strong><p>{{ selectedHospital.address }} · {{ selectedHospital.phone }}</p></div>
         </div>
         <div v-if="store.recommending" class="recommendation-loading"><el-skeleton :rows="4" animated /></div>
@@ -170,7 +171,7 @@ import { usePreConsultationStore } from '@/stores/pre-consultation'
 import type { ConsultationSummary } from '@/types/consultation'
 import type { HospitalDetail } from '@/types/hospital'
 import { formatRoutingConfidence, isGroundedDepartmentRecommendation, splitListInput } from '@/utils/consultations'
-import { formatHospitalType } from '@/utils/hospitals'
+import { formatHospitalType, hospitalDataLabel, hospitalDataTagType } from '@/utils/hospitals'
 
 type RetryAction = 'restore' | 'create' | 'send' | 'confirm' | 'select' | 'recommend'
 
@@ -186,8 +187,11 @@ const retryHospitalId = ref<number | null>(null)
 const summaryForm = reactive({ chief_complaint: '', onset: '', duration: '', severity: '', trend: '', associated_symptoms: '', medical_history: '', allergies: '', current_medications: '' })
 
 function showError(error: unknown, action: RetryAction) {
-  errorMessage.value = getApiErrorMessage(error)
-  retryAction.value = action
+  const message = getApiErrorMessage(error)
+  errorMessage.value = message
+  // A TTL session cannot be retried with its old id. Start a fresh short-lived
+  // session instead; the unsent draft remains available for one click resend.
+  retryAction.value = message.includes('会话不存在或已过期') ? 'create' : action
 }
 
 function fillSummary(summary: ConsultationSummary | null) {
@@ -221,7 +225,7 @@ async function startNew() {
 
 async function sendMessage() {
   const content = draft.value.trim()
-  if (!content || !store.policy?.canSendMessage) return
+  if (!content || store.sending || !store.policy?.canSendMessage) return
   errorMessage.value = ''
   retryAction.value = null
   try {
@@ -303,5 +307,7 @@ async function restore() {
 }
 
 watch(() => store.consultation?.summary ?? null, (summary) => fillSummary(summary))
+// Scroll during token arrival, not only after the complete response.
+watch(() => store.consultation?.messages.at(-1)?.content, scrollToLatest)
 onMounted(restore)
 </script>

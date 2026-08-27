@@ -4,14 +4,19 @@ from datetime import UTC, datetime
 
 from app.core.errors import api_error
 from app.models.hospital import HospitalDepartment
+from app.services.department_display import (
+    UNVERIFIED_LOCATION,
+    UNVERIFIED_OPENING_HOURS,
+    display_department_value,
+)
 from app.models.report import ReportInterpretation, ReportStatus
-from app.rag.engine import HospitalRagEngine, RagEvidence
-from app.report.agent import ReportAgent
-from app.report.extraction import InvalidReportFile, ReportExtractionPipeline, abnormal_flag, parse_indicators, parse_numeric_value, qualified_abnormal_flag
-from app.report.providers import ProviderUnavailable
-from app.repositories.hospital_repository import HospitalRepository
-from app.repositories.knowledge_repository import KnowledgeRepository
-from app.repositories.report_repository import ReportRepository
+from app.agents.report_interpretation.agent import ReportAgent
+from app.agents.report_interpretation.extraction import InvalidReportFile, ReportExtractionPipeline, abnormal_flag, parse_indicators, parse_numeric_value, qualified_abnormal_flag
+from app.agents.report_interpretation.providers import ProviderUnavailable
+from app.agents.shared.rag.engine import HospitalRagEngine, RagEvidence
+from app.crud.hospital import HospitalRepository
+from app.crud.knowledge import KnowledgeRepository
+from app.crud.report import ReportRepository
 from app.schemas.report import (
     AbnormalFinding,
     Citation,
@@ -168,7 +173,7 @@ class ReportService:
             if item.chunk.department_id in qualified_ids:
                 grouped.setdefault(item.chunk.department_id, []).append(item)
         if not grouped:
-            return self._no_followup(report, hospital.id, hospital.name)
+            return self._structured_followup(report, hospital, qualified, revision.indicators)
         department_id, items = max(grouped.items(), key=lambda pair: max(x.score for x in pair[1]))
         confidence = round(min(.99, max(x.score for x in items)), 2)
         if confidence < .2:
@@ -190,6 +195,24 @@ class ReportService:
         report.status = ReportStatus.HOSPITAL_SELECTED
         self.reports.commit()
         return FollowupDepartmentResponse(report_id=report.id, hospital=HospitalBrief(id=hospital_id, name=hospital_name), followup_department=None, confidence=0, reason=NO_FOLLOWUP, alternatives=[], citations=[], disclaimer=FOLLOWUP_DISCLAIMER)
+
+    def _structured_followup(self, report, hospital, qualified, indicators) -> FollowupDepartmentResponse:
+        """Use verified directory metadata when a new department lacks RAG chunks."""
+        if not qualified:
+            return self._no_followup(report, hospital.id, hospital.name)
+        text = " ".join(f"{item.name} {item.source_text}" for item in indicators if item.abnormal_flag.value in {"low", "high"})
+        domain_terms = {"respiratory": ("白细胞", "中性粒", "C反应蛋白", "CRP", "咳", "呼吸"), "hematology": ("血红蛋白", "血小板", "白细胞", "血液"), "cardiovascular": ("肌钙蛋白", "心", "BNP"), "gastroenterology": ("肝", "胆", "胃", "腹", "淀粉酶")}
+        department = max(qualified, key=lambda item: sum(term in text for term in domain_terms.get(item.standard_domain.code, ())))
+        score = sum(term in text for term in domain_terms.get(department.standard_domain.code, ()))
+        if not score:
+            return self._no_followup(report, hospital.id, hospital.name)
+        confidence = 0.55
+        reason = f"依据已确认的异常指标与该院已核验科室目录，{department.name}是可优先咨询的候选科室；请由医生结合症状和完整报告判断。"
+        self.reports.add_recommendation(report.id, hospital.id, department.id, confidence, reason, [])
+        report.followup_department_id = department.id
+        report.status = ReportStatus.DEPARTMENT_RECOMMENDED
+        self.reports.commit()
+        return FollowupDepartmentResponse(report_id=report.id, hospital=HospitalBrief(id=hospital.id, name=hospital.name), followup_department=self._department(department), confidence=confidence, reason=reason, alternatives=[], citations=[], disclaimer=FOLLOWUP_DISCLAIMER)
 
     def _findings(self, revision):
         abnormal, critical, evidence = [], [], []
@@ -232,12 +255,18 @@ class ReportService:
     def _safe_template(indicators) -> str:
         if not indicators:
             return "当前确认文本中没有可按报告自身参考范围确定解释的结构化指标，请让医生结合原报告核对。"
-        parts = []
+        abnormal = []
+        normal_count = 0
         for item in indicators:
             flag = item.abnormal_flag.value if hasattr(item.abnormal_flag, "value") else item.abnormal_flag
-            phrase = {"normal": "位于报告所列参考范围内", "low": "低于报告所列参考范围", "high": "高于报告所列参考范围", "unknown": "因单位或参考范围不完整，无法确定异常标记"}[flag]
-            parts.append(f"{item.name}（{item.value}{(' ' + item.unit) if item.unit else ''}）{phrase}")
-        return "；".join(parts) + "。"
+            if flag in {"low", "high"}:
+                direction = "偏高" if flag == "high" else "偏低"
+                abnormal.append(f"{item.name} {item.value}{(' ' + item.unit) if item.unit else ''}，比报告参考范围{direction}")
+            elif flag == "normal":
+                normal_count += 1
+        if not abnormal:
+            return f"先说结论：本次已确认的 {normal_count} 项指标都在报告参考范围内。仍建议结合不适症状和完整报告，由医生判断是否需要复查。"
+        return "先说结论：有 " + str(len(abnormal)) + " 项指标需要结合症状进一步确认。重点是：" + "；".join(abnormal) + "。这不等于已经确诊某种疾病；如症状持续、加重或伴有明显不适，请尽快线下就医。"
 
     @staticmethod
     def _citation(item: RagEvidence) -> Citation:
@@ -245,7 +274,16 @@ class ReportService:
 
     @staticmethod
     def _department(item: HospitalDepartment | None) -> DepartmentBrief | None:
-        return DepartmentBrief(id=item.id, name=item.name, location=item.location, opening_hours=item.opening_hours) if item else None
+        return (
+            DepartmentBrief(
+                id=item.id,
+                name=item.name,
+                location=display_department_value(item.location, UNVERIFIED_LOCATION),
+                opening_hours=display_department_value(item.opening_hours, UNVERIFIED_OPENING_HOURS),
+            )
+            if item
+            else None
+        )
 
     @staticmethod
     def _extraction_response(report, revision) -> ReportExtractionResponse:

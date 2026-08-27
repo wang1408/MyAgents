@@ -5,9 +5,9 @@ from fastapi import APIRouter, Request, status
 
 from app.api.dependencies import CurrentUser, DbSession
 from app.core.errors import api_error
-from app.repositories.hospital_repository import HospitalRepository
-from app.repositories.knowledge_repository import KnowledgeRepository
-from app.repositories.report_repository import ReportRepository
+from app.crud.hospital import HospitalRepository
+from app.crud.knowledge import KnowledgeRepository
+from app.crud.report import ReportRepository
 from app.schemas.report import (
     FollowupDepartmentResponse,
     ReportCreated,

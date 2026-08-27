@@ -1,5 +1,29 @@
 import type { Coordinates, HospitalKnowledgeResponse, HospitalType, NearbyHospital, RouteMode } from '@/types/hospital'
 
+export function hospitalDataLabel(status: string | null | undefined): string {
+  return status === 'official_verified' ? '已核验公开资料' : '演示数据'
+}
+
+export function hospitalDataTagType(status: string | null | undefined): 'success' | 'warning' {
+  return status === 'official_verified' ? 'success' : 'warning'
+}
+
+// Unknown clinical service details must guide users to a live official source,
+// never imply an unverified room, schedule, or phone number.
+const departmentFallbacks = {
+  location: '院内位置请以当日导诊台、院内标识或医院官方 App 为准',
+  openingHours: '门诊安排可能调整，请以医院当日挂号页面或公告为准',
+  phone: '暂未核验，建议通过医院官网或官方挂号平台查询',
+} as const
+
+export function formatDepartmentDetail(value: string | null | undefined, field: keyof typeof departmentFallbacks): string {
+  return value?.trim() || departmentFallbacks[field]
+}
+
+export function isUnverifiedDepartmentDetail(value: string | null | undefined): boolean {
+  return !value || value.includes('以当日导诊台') || value.includes('暂未核验') || value.includes('门诊安排可能调整')
+}
+
 export function sortHospitalsByDistance(items: NearbyHospital[]): NearbyHospital[] {
   return [...items].sort((left, right) => left.distance_km - right.distance_km)
 }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from './client'
-import { createPreConsultation, getDepartmentRecommendation, getPreConsultation, selectConsultationHospital, sendPreConsultationMessage, updatePreConsultationSummary } from './pre-consultations'
+import { createPreConsultation, getDepartmentRecommendation, getPreConsultation, selectConsultationHospital, sendPreConsultationMessage, streamPreConsultationMessage, updatePreConsultationSummary } from './pre-consultations'
 
 describe('pre-consultation API contract', () => {
   beforeEach(() => vi.restoreAllMocks())
@@ -15,6 +15,22 @@ describe('pre-consultation API contract', () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { consultation_id: 8, status: 'collecting' } })
     await sendPreConsultationMessage(8, '咳嗽三天')
     expect(post).toHaveBeenCalledWith('/pre-consultations/8/messages', { content: '咳嗽三天' })
+  })
+
+  it('consumes token and final events from the streaming endpoint', async () => {
+    const encoder = new TextEncoder()
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode('event: token\ndata: 症状程度\n\nevent: done\ndata: {"consultation_id":8,"status":"collecting","agent_reply":"症状程度","risk_level":null,"matched_red_flags":[],"missing_fields":[],"summary":null}\n\n'))
+        controller.close()
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, body }))
+    const chunks: string[] = []
+    const result = await streamPreConsultationMessage(8, '咳嗽', (chunk) => chunks.push(chunk))
+    expect(chunks).toEqual(['症状程度'])
+    expect(result.agent_reply).toBe('症状程度')
+    vi.unstubAllGlobals()
   })
 
   it('loads the current session for refresh restoration', async () => {

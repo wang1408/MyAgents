@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,7 +15,8 @@ class NearbyHospitalItem(BaseModel):
     distance_km: float
     emergency_available: bool
     matched_capability: str | None
-    verification_status: Literal["structured_data"]
+    verification_status: Literal["official_verified", "demo"]
+    verification_date: date | None
 
 
 class NearbyHospitalList(BaseModel):
@@ -34,6 +36,8 @@ class HospitalDetail(BaseModel):
     introduction: str
     emergency_available: bool
     status: str
+    verification_status: Literal["official_verified", "demo"]
+    verification_date: date | None
 
 
 class HospitalDepartmentItem(BaseModel):

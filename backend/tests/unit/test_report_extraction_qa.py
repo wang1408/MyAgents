@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.report.extraction import (
+from app.agents.report_interpretation.extraction import (
     MAX_FILE_BYTES,
     InvalidReportFile,
     PrivateReportStorage,
@@ -12,7 +12,7 @@ from app.report.extraction import (
     abnormal_flag,
     parse_indicators,
 )
-from app.report.providers import OcrResult, ProviderUnavailable
+from app.agents.report_interpretation.providers import OcrResult, ProviderUnavailable
 
 
 class SpyOcr:

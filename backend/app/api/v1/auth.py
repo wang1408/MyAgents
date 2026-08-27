@@ -6,7 +6,7 @@ from app.api.dependencies import DbSession, get_app_settings
 from app.core.config import Settings
 from app.core.errors import api_error
 from app.core.security import create_access_token
-from app.repositories.user_repository import UserRepository
+from app.crud.user import UserRepository
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
 from app.schemas.user import UserPublic
 from app.services.user_service import UserConflictError, UserService
@@ -50,4 +50,3 @@ def login(
         access_token=create_access_token(user.id, settings),
         expires_in=settings.access_token_expire_seconds,
     )
-

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.dependencies import CurrentUser, DbSession, get_app_settings
 from app.core.config import Settings
-from app.repositories.user_repository import UserRepository
+from app.crud.user import UserRepository
 from app.schemas.user import CurrentUserResponse, PatientProfileUpdate
 from app.services.user_service import UserService
 
@@ -31,4 +31,3 @@ def update_profile(
     service = UserService(UserRepository(db), settings)
     updated_user = service.update_profile(user, payload)
     return service.serialize_current_user(updated_user)
-

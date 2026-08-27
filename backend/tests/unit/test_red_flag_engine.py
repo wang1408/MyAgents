@@ -1,6 +1,6 @@
 import pytest
 
-from app.medical_rules.red_flags import RedFlagEngine
+from app.agents.pre_consultation.safety import RedFlagEngine
 
 
 @pytest.mark.parametrize(

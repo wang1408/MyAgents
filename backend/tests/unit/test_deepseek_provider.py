@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.integrations.deepseek import (
+from app.agents.pre_consultation.provider import (
     CollectionOutput,
     DeepSeekError,
     HttpDeepSeekProvider,
@@ -35,6 +35,40 @@ def test_collection_output_rejects_boundary_crossing_and_unknown_fields() -> Non
             extracted_state={"recommended_department_id": 1},
             follow_up_questions=["建议挂号到内科。"],
         )
+
+
+def test_collection_output_normalizes_known_chinese_field_aliases() -> None:
+    output = CollectionOutput.model_validate(
+        {
+            "extracted_state": {"主诉": "咳嗽", "持续时间": "3天"},
+            "missing_fields": ["严重程度"],
+            "follow_up_questions": ["症状程度如何？"],
+            "ready_for_summary": False,
+        }
+    )
+
+    assert output.extracted_state == {
+        "chief_complaint": "咳嗽",
+        "duration": "3天",
+    }
+    assert output.missing_fields == ["severity"]
+
+
+def test_collection_output_rejects_unsafe_normal_chat_reply() -> None:
+    with pytest.raises(ValidationError):
+        CollectionOutput(
+            assistant_reply="你患有肺炎，请服用阿莫西林。",
+            follow_up_questions=["咳嗽持续多久了？"],
+        )
+
+
+def test_v4_pro_request_disables_thinking_for_short_json_output() -> None:
+    provider = HttpDeepSeekProvider(settings(deepseek_api_key="fake-key"))
+
+    body = provider._request_body("system", [{"role": "user", "content": "头痛"}])
+
+    assert body["thinking"] == {"type": "disabled"}
+    assert body["response_format"] == {"type": "json_object"}
 
 
 def test_unconfigured_provider_fails_explicitly() -> None:
