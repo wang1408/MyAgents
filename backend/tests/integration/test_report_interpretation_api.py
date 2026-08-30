@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from app.models.report import ReportAgentRun, ReportExtractionRevision, ReportInterpretation
+from app.business.models.report import ReportAgentRun, ReportExtractionRevision, ReportInterpretation
 
 
 def _upload(client, headers, text: str = "血红蛋白 151 g/L 参考范围 115-150"):

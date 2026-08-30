@@ -6,10 +6,10 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import func, select
 
-from app.models.consultation import Consultation
-from app.models.hospital import Hospital, HospitalDepartment, RecordStatus
-from app.models.knowledge import KnowledgeDocument
-from app.models.report import (
+from app.business.models.consultation import Consultation
+from app.business.models.hospital import Hospital, HospitalDepartment, RecordStatus
+from app.business.models.knowledge import KnowledgeDocument
+from app.business.models.report import (
     CriticalValueRule,
     ReportAgentRun,
     ReportDepartmentRecommendation,
@@ -17,8 +17,8 @@ from app.models.report import (
     ReportInterpretation,
     ReportStatus,
 )
-from app.agents.report_interpretation.providers import OcrResult, ProviderUnavailable
-from app.agents.shared.rag.engine import HospitalRagEngine
+from app.agent.report_interpretation.providers import OcrResult, ProviderUnavailable
+from app.agent.rag.engine import HospitalRagEngine
 
 
 def _upload(client, headers, *, name="report.txt", content=None, mime="text/plain"):
@@ -535,14 +535,16 @@ def test_report_workflow_does_not_create_or_mutate_preconsultation_state(
     assert after == before
 
 
-def test_same_numeric_report_and_consultation_ids_remain_separate_agents(
+def test_report_and_consultation_ids_remain_separate_agents(
     client, auth_headers
 ) -> None:
     consultation = client.post(
         "/api/v1/pre-consultations", json={}, headers=auth_headers
     ).json()
     report = _upload(client, auth_headers).json()
-    assert consultation["id"] == report["id"]
+    # Consultation IDs are random JavaScript-safe identifiers whereas report
+    # IDs are database identifiers; isolation must not rely on a collision.
+    assert consultation["id"] != report["id"]
     report_view = client.get(
         f"/api/v1/report-interpretations/{report['id']}/extraction",
         headers=auth_headers,

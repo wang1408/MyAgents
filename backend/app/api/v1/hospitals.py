@@ -3,18 +3,17 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query, Request
 
 from app.api.dependencies import CurrentUser, DbSession
-from app.integrations.amap import AmapAdapter
-from app.crud.hospital import HospitalRepository
-from app.crud.knowledge import KnowledgeRepository
-from app.schemas.hospital import (
+from app.business.repositories.hospital import HospitalRepository
+from app.business.repositories.knowledge import KnowledgeRepository
+from app.business.schemas.hospital import (
     HospitalDepartmentList,
     HospitalDetail,
     HospitalRoute,
     NearbyHospitalList,
 )
-from app.services.hospital_service import HospitalService
-from app.schemas.knowledge import KnowledgeQueryRequest, KnowledgeQueryResponse
-from app.services.knowledge_service import HospitalKnowledgeService
+from app.business.services.hospital_service import HospitalService
+from app.business.schemas.knowledge import KnowledgeQueryRequest, KnowledgeQueryResponse
+from app.business.services.knowledge_service import HospitalKnowledgeService
 
 
 router = APIRouter()
@@ -24,8 +23,7 @@ Longitude = Annotated[float, Query(ge=-180, le=180)]
 
 
 def _service(db: DbSession, request: Request) -> HospitalService:
-    adapter: AmapAdapter = request.app.state.amap_adapter
-    return HospitalService(HospitalRepository(db), adapter)
+    return HospitalService(HospitalRepository(db), request.app.state.map_tool_client)
 
 
 def _knowledge_service(db: DbSession, request: Request) -> HospitalKnowledgeService:

@@ -12,8 +12,11 @@ from sqlalchemy import delete, select
 
 from app.core.config import get_settings
 from app.database import Database
-from app.models.hospital import Hospital
-from app.models.knowledge import KnowledgeChunk, KnowledgeDocument, KnowledgeStatus
+from app.business.models.hospital import Hospital
+from app.business.models.knowledge import KnowledgeChunk, KnowledgeDocument, KnowledgeStatus
+from app.agent.rag.bailian import BailianEmbeddingProvider
+from app.agent.rag.engine import HospitalRagEngine
+from app.agent.rag.qdrant import QdrantVectorStore
 
 
 KNOWLEDGE_ROOT = Path(__file__).resolve().parents[1] / "data" / "import" / "knowledge"
@@ -93,7 +96,8 @@ def main() -> None:
     document_type = args.document_type or metadata["document_type"]
     version = args.version or metadata["version"]
     effective_date = args.effective_date or metadata["effective_date"]
-    database = Database(get_settings())
+    settings = get_settings()
+    database = Database(settings)
     try:
         with database.session_factory() as session:
             hospital = session.scalar(select(Hospital).where(Hospital.code == args.hospital_code))
@@ -128,6 +132,17 @@ def main() -> None:
                 chunk.section = section
                 chunk.metadata_json = {"hospital_id": hospital.id, "document_id": document.id, "chunk_id": chunk.id, "department_id": None, "document_type": document.document_type, "title": document.title, "section": chunk.section, "version": document.version, "source_url": metadata["source_url"], "content_hash": content_hash}
             session.commit()
+            # Indexing is deliberately a publish-time concern. Online RAG
+            # requests only search Qdrant and never mutate it.
+            if settings.qdrant_url and settings.bailian_api_key and settings.bailian_base_url:
+                chunks = list(session.scalars(select(KnowledgeChunk).where(KnowledgeChunk.document_id == document.id)))
+                HospitalRagEngine(
+                    BailianEmbeddingProvider(settings),
+                    QdrantVectorStore(
+                        settings.qdrant_url, settings.qdrant_collection,
+                        settings.qdrant_api_key, settings.rag_request_timeout_seconds,
+                    ),
+                ).index(chunks)
     finally:
         database.dispose()
 

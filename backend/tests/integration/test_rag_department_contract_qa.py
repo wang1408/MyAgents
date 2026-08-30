@@ -5,15 +5,15 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.models.hospital import (
+from app.business.models.hospital import (
     DepartmentServiceScope,
     Hospital,
     HospitalDepartment,
     RecordStatus,
 )
-from app.models.knowledge import KnowledgeChunk, KnowledgeDocument, KnowledgeStatus
-from app.agents.shared.rag.engine import HospitalRagEngine
-from app.services.demo_seed import seed_demo_hospitals
+from app.business.models.knowledge import KnowledgeChunk, KnowledgeDocument, KnowledgeStatus
+from app.agent.rag.engine import HospitalRagEngine
+from app.business.services.demo_seed import seed_demo_hospitals
 
 
 def _create_confirmed_consultation(client, auth_headers, summary: dict) -> int:

@@ -1,4 +1,4 @@
-from app.agents.pre_consultation.provider import CollectionOutput, DeepSeekError
+from app.agent.pre_consultation.provider import CollectionOutput, PreConsultationProviderError
 
 
 class FakeProvider:
@@ -13,7 +13,7 @@ class FakeProvider:
 
 class FailingProvider:
     def collect(self, *, messages, structured_state) -> CollectionOutput:
-        raise DeepSeekError("provider failed")
+        raise PreConsultationProviderError("provider failed")
 
 
 def create_consultation(client, auth_headers) -> int:

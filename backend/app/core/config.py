@@ -27,18 +27,20 @@ class Settings(BaseSettings):
     amap_api_key: str | None = None
     amap_api_base_url: str = "https://restapi.amap.com"
     amap_request_timeout_seconds: float = 3.0
-    deepseek_api_key: str | None = None
-    deepseek_api_base_url: str = "https://api.deepseek.com"
-    # This service uses the Chat Completions endpoint. DeepSeek V4 Flash is a
-    # Responses-API model, so use the Chat-Completions-compatible V4 Pro here.
-    deepseek_model: str = "deepseek-v4-pro"
-    deepseek_request_timeout_seconds: float = 15.0
+    # In the simple deployment this is the same FastAPI process, mounted at
+    # /mcp. It remains configurable so Agent code never imports MCP tools.
+    mcp_server_url: str = "http://127.0.0.1:8000/mcp"
+    # Alibaba Cloud Model Studio (Bailian) OpenAI-compatible endpoint.  The
+    # concrete URL contains the workspace and region, so it is deployment
+    # configuration rather than application code.
+    bailian_api_key: str | None = None
+    bailian_base_url: str | None = None
+    bailian_chat_model: str = "qwen-plus"
+    bailian_embedding_model: str = "text-embedding-v4"
+    bailian_request_timeout_seconds: float = 15.0
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None
     qdrant_collection: str = "mediguide_knowledge"
-    embedding_api_url: str | None = None
-    embedding_api_key: str | None = None
-    embedding_model: str = "BAAI/bge-m3"
     embedding_dimension: int = 256
     rag_request_timeout_seconds: float = 5.0
     report_storage_path: str = "./data/private/reports"
@@ -67,12 +69,10 @@ class Settings(BaseSettings):
             problems.append("PROFILE_ENCRYPTION_SECRET 仍为占位值")
         if self.jwt_secret_key == self.profile_encryption_secret:
             problems.append("JWT 与资料加密密钥必须彼此独立")
-        if not self.deepseek_api_key:
-            problems.append("缺少 DeepSeek API Key")
+        if not self.bailian_api_key or not self.bailian_base_url:
+            problems.append("缺少百炼 OpenAI 兼容 API Key 或 Base URL")
         if not self.qdrant_url:
             problems.append("缺少 Qdrant URL")
-        if not self.embedding_api_url or not self.embedding_api_key:
-            problems.append("缺少 embedding provider URL 或 API Key")
         if not self.paddleocr_api_url:
             problems.append("缺少 PaddleOCR provider URL")
         if not self.redis_url.startswith(("redis://", "rediss://", "unix://")):

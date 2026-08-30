@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.agents.pre_consultation.provider import CollectionOutput
+from app.agent.pre_consultation.provider import CollectionOutput
 
 
 class RecordingProvider:

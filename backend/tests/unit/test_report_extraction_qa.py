@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.agents.report_interpretation.extraction import (
+from app.agent.report_interpretation.extraction import (
     MAX_FILE_BYTES,
     InvalidReportFile,
     PrivateReportStorage,
@@ -12,7 +12,7 @@ from app.agents.report_interpretation.extraction import (
     abnormal_flag,
     parse_indicators,
 )
-from app.agents.report_interpretation.providers import OcrResult, ProviderUnavailable
+from app.agent.report_interpretation.providers import OcrResult, ProviderUnavailable
 
 
 class SpyOcr:
@@ -209,3 +209,26 @@ def test_parser_retains_indicator_with_unknown_or_unparseable_value(source) -> N
     assert len(indicators) == 1
     assert indicators[0]["source_text"] == source
     assert indicators[0]["abnormal_flag"] == "unknown"
+
+
+def test_parser_extracts_tabular_laboratory_rows_and_skips_report_metadata() -> None:
+    source = """姓名：测试用户
+年龄：32岁
+检验日期：2026-08-29
+项目 结果 参考范围
+白细胞计数 WBC 11.8×10^9/L 3.5-9.5×10^9/L
+血红蛋白 HGB 108 g/L 115-150 g/L
+总胆固醇 TC 5.8 mmol/L <5.2 mmol/L
+肌酐 Cr 72 μmol/L 41-81 μmol/L"""
+
+    indicators = parse_indicators(source, 0.95)
+
+    assert [item["name"] for item in indicators] == [
+        "白细胞计数 WBC", "血红蛋白 HGB", "总胆固醇 TC", "肌酐 Cr"
+    ]
+    assert indicators[0]["reference_low"] == 3.5
+    assert indicators[0]["reference_high"] == 9.5
+    assert indicators[0]["abnormal_flag"] == "high"
+    assert indicators[1]["abnormal_flag"] == "low"
+    assert indicators[2]["reference_high"] == 5.2
+    assert indicators[2]["abnormal_flag"] == "high"

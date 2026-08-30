@@ -2,8 +2,8 @@
 
 from sqlalchemy import select
 
-from app.agents.pre_consultation.provider import CollectionOutput
-from app.models.hospital import Hospital
+from app.agent.pre_consultation.provider import CollectionOutput
+from app.business.models.hospital import Hospital
 
 
 class JourneyPreconsultProvider:

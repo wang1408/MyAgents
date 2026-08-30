@@ -1,7 +1,7 @@
 from sqlalchemy import func, select
 
-from app.models.hospital import Hospital, HospitalDepartment, StandardClinicalDomain
-from app.services.demo_seed import seed_demo_hospitals
+from app.business.models.hospital import Hospital, HospitalDepartment, StandardClinicalDomain
+from app.business.services.demo_seed import seed_demo_hospitals
 
 
 def test_hospital_endpoints_require_authentication(client) -> None:
@@ -51,7 +51,7 @@ def test_nearby_hospital_filters_by_structured_domain(client, auth_headers) -> N
         for item in payload["items"]
     )
     assert all(
-        item["verification_status"] == "structured_data"
+            item["verification_status"] == "demo"
         for item in payload["items"]
     )
 

@@ -9,14 +9,14 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.database import Database
-from app.models.hospital import (
+from app.business.models.hospital import (
     DepartmentServiceScope,
     Hospital,
     HospitalDepartment,
     RecordStatus,
     StandardClinicalDomain,
 )
-from app.services.department_display import (
+from app.business.services.department_display import (
     UNVERIFIED_LOCATION,
     UNVERIFIED_OPENING_HOURS,
     UNVERIFIED_PHONE,

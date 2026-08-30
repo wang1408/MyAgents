@@ -1,6 +1,6 @@
 """Regression coverage for multiline laboratory range pairing."""
 
-from app.agents.report_interpretation.extraction import parse_indicators
+from app.agent.report_interpretation.extraction import parse_indicators
 
 
 def test_multiline_reference_ranges_attach_to_previous_measurement() -> None:

@@ -1,6 +1,6 @@
 import pytest
 
-from app.agents.pre_consultation.safety import RedFlagEngine
+from app.agent.pre_consultation.safety import RedFlagEngine
 
 
 @pytest.mark.parametrize(

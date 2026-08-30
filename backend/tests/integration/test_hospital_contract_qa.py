@@ -6,7 +6,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.models.hospital import Hospital, HospitalDepartment, HospitalType, RecordStatus
+from app.business.models.hospital import Hospital, HospitalDepartment, HospitalType, RecordStatus
 
 
 def assert_contract_error(response, status_code: int, code: str | None = None) -> None:

@@ -9,10 +9,10 @@ from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.api.dependencies import CurrentUser, DbSession
-from app.agents.pre_consultation.provider import DeepSeekProvider
-from app.crud.hospital import HospitalRepository
-from app.crud.knowledge import KnowledgeRepository
-from app.schemas.consultation import (
+from app.agent.pre_consultation.provider import PreConsultationProvider
+from app.business.repositories.hospital import HospitalRepository
+from app.business.repositories.knowledge import KnowledgeRepository
+from app.business.schemas.consultation import (
     ConsultationCreate,
     ConsultationCreated,
     ConsultationDetail,
@@ -20,13 +20,13 @@ from app.schemas.consultation import (
     ConsultationSummaryUpdate,
     ConsultationTurnResponse,
 )
-from app.services.consultation_service import ConsultationService
-from app.schemas.knowledge import (
+from app.agent.pre_consultation.service import ConsultationService
+from app.business.schemas.knowledge import (
     DepartmentRecommendationResponse,
     HospitalSelectionRequest,
     HospitalSelectionResponse,
 )
-from app.services.knowledge_service import HospitalKnowledgeService
+from app.business.services.knowledge_service import HospitalKnowledgeService
 
 
 router = APIRouter()
@@ -34,7 +34,7 @@ router = APIRouter()
 
 def _service(db: DbSession, request: Request) -> ConsultationService:
     del db
-    provider: DeepSeekProvider = request.app.state.preconsult_provider
+    provider: PreConsultationProvider = request.app.state.preconsult_provider
     return ConsultationService(request.app.state.consultation_sessions, provider)
 
 

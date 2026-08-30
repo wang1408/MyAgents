@@ -1,8 +1,8 @@
 from sqlalchemy import func, select
 
-from app.agents.pre_consultation.provider import CollectionOutput
-from app.models.consultation import Consultation
-from app.models.report import ReportAgentRun, ReportInterpretation, ReportStatus
+from app.agent.pre_consultation.provider import CollectionOutput
+from app.business.models.consultation import Consultation
+from app.business.models.report import ReportAgentRun, ReportInterpretation, ReportStatus
 
 
 class CompleteJourneyPreconsultProvider:
@@ -14,7 +14,11 @@ class CompleteJourneyPreconsultProvider:
                 "onset": "三天前",
                 "duration": "3天",
                 "severity": "轻度",
+                "trend": "无明显变化",
                 "associated_symptoms": ["无呼吸困难"],
+                "medical_history": "无特殊",
+                "allergies": "无",
+                "current_medications": "无",
                 "patient_context": {"age": 30, "biological_sex": "male"},
             },
             missing_fields=[],

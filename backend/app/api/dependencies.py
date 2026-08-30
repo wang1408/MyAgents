@@ -9,8 +9,8 @@ from app.core.config import Settings
 from app.core.errors import api_error, unauthorized
 from app.core.security import decode_access_token
 from app.database import get_db
-from app.models.user import User, UserRole, UserStatus
-from app.crud.user import UserRepository
+from app.business.models.user import User, UserRole, UserStatus
+from app.business.repositories.user import UserRepository
 
 
 bearer_scheme = HTTPBearer(auto_error=False)

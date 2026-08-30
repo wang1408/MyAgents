@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.database import Database
-from app.models.hospital import Hospital, HospitalDataSource, HospitalType, RecordStatus
+from app.business.models.hospital import Hospital, HospitalDataSource, HospitalType, RecordStatus
 
 
 CSV_FILE = Path(__file__).resolve().parents[1] / "data" / "import" / "hospitals.csv"

@@ -1,6 +1,6 @@
 from sqlalchemy import text
 
-from app.models.user import User
+from app.business.models.user import User
 
 
 def _row_counts(client) -> dict[str, int]:

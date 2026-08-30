@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import create_app
-from app.services.demo_seed import seed_demo_hospitals
+from app.business.services.demo_seed import seed_demo_hospitals
 
 
 @pytest.fixture

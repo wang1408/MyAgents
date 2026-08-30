@@ -6,10 +6,10 @@ from app.api.dependencies import DbSession, get_app_settings
 from app.core.config import Settings
 from app.core.errors import api_error
 from app.core.security import create_access_token
-from app.crud.user import UserRepository
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
-from app.schemas.user import UserPublic
-from app.services.user_service import UserConflictError, UserService
+from app.business.repositories.user import UserRepository
+from app.business.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+from app.business.schemas.user import UserPublic
+from app.business.services.user_service import UserConflictError, UserService
 
 
 router = APIRouter()

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from app.services.official_source_crawler import (
+from app.business.services.official_source_crawler import (
     allowed_hosts,
     crawl_entry,
     load_registry,
@@ -37,7 +37,7 @@ def main() -> None:
     failures: list[str] = []
     for entry in selected:
         if args.dry_run:
-            from app.services.official_source_crawler import validate_source
+            from app.business.services.official_source_crawler import validate_source
             validate_source(entry, allowed)
             print(f"validated {entry.source_url}")
         else:

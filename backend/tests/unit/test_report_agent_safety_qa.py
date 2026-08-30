@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from app.agents.report_interpretation.agent import ReportAgent
-from app.agents.report_interpretation.providers import ReportAgentOutput
+from app.agent.report_interpretation.agent import ReportAgent
+from app.agent.report_interpretation.providers import ReportAgentOutput
 
 
 @pytest.mark.parametrize(

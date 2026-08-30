@@ -1,6 +1,6 @@
 """Contract tests for the POST-SSE pre-consultation transport."""
 
-from app.agents.pre_consultation.provider import CollectionOutput
+from app.agent.pre_consultation.provider import CollectionOutput
 
 
 class StreamingProvider:

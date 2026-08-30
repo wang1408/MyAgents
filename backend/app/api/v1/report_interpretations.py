@@ -5,10 +5,10 @@ from fastapi import APIRouter, Request, status
 
 from app.api.dependencies import CurrentUser, DbSession
 from app.core.errors import api_error
-from app.crud.hospital import HospitalRepository
-from app.crud.knowledge import KnowledgeRepository
-from app.crud.report import ReportRepository
-from app.schemas.report import (
+from app.business.repositories.hospital import HospitalRepository
+from app.business.repositories.knowledge import KnowledgeRepository
+from app.business.repositories.report import ReportRepository
+from app.business.schemas.report import (
     FollowupDepartmentResponse,
     ReportCreated,
     ReportExtractionResponse,
@@ -17,7 +17,7 @@ from app.schemas.report import (
     ReportHospitalSelectionResponse,
     ReportResultResponse,
 )
-from app.services.report_service import ReportService
+from app.agent.report_interpretation.service import ReportService
 
 router = APIRouter()
 

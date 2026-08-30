@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
-from app.models.hospital import Hospital
-from app.models.user import User, UserRole
+from app.business.models.hospital import Hospital
+from app.business.models.user import User, UserRole
 
 
 def _make_hospital_admin(client) -> int:

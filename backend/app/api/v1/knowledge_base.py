@@ -3,8 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, Request, UploadFile, status
 
 from app.api.dependencies import DbSession, KnowledgeAdmin
-from app.schemas.knowledge import KnowledgeDocumentView
-from app.services.knowledge_base_service import KnowledgeBaseService
+from app.business.schemas.knowledge import KnowledgeDocumentView
+from app.business.services.knowledge_base_service import KnowledgeBaseService
 
 router = APIRouter()
 

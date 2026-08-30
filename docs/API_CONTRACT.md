@@ -348,7 +348,7 @@
 约束：
 
 - 每轮追问 1～3 个最有价值的问题。
-- 先使用确定性规则扫描当前消息和已收集上下文，再调用 DeepSeek 做结构化提取和追问。
+- 先使用确定性规则扫描当前消息和已收集上下文，再通过 LangChain 调用阿里云百炼的 OpenAI 兼容模型做结构化提取和追问。
 - 危险规则命中时必须中断普通采集，不继续输出常规建议。
 - Agent 不输出确定诊断、处方、具体药物剂量或最终挂号科室。
 - 模型未配置或暂时不可用时，不伪造模型提取结果；已有确定性危险信号筛查仍必须可用。
@@ -534,15 +534,9 @@ collecting
 
 向量存储通过协议抽象：生产配置使用 Qdrant，测试使用隔离的 in-memory fake。如嵌入或 Qdrant 不可用，不得伪装成已完成语义检索；可明确返回降级状态或无可靠资料。
 
-## 22. MCP 医院工具
+## 22. MCP 地图工具
 
-后端应以工具白名单方式提供至少：
-
-- `list_hospital_departments(hospital_id)`
-- `search_hospital_knowledge(hospital_id, query)`
-- `match_hospital_department(consultation_id, hospital_id)`
-
-工具输入和输出必须经 Pydantic schema 校验。`hospital_id` 由工作流上下文提供，不允许大模型通过自由文本改写。工具层必须再次校验文档、科室和所选医院的归属关系。
+高德路线规划以独立 MCP 服务暴露 `plan_amap_route` 工具；业务服务只能经 MCP 客户端调用，不能直接访问高德 HTTP API。工具输入和输出均经 Pydantic schema 校验，返回导航 URI；未配置 Key 或上游不可用时只返回 `navigation_only`，不得伪造距离和时间。
 
 ## 23. 上传并创建报告解读
 

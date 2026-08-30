@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends
 
 from app.api.dependencies import CurrentUser, DbSession, get_app_settings
 from app.core.config import Settings
-from app.crud.user import UserRepository
-from app.schemas.user import CurrentUserResponse, PatientProfileUpdate
-from app.services.user_service import UserService
+from app.business.repositories.user import UserRepository
+from app.business.schemas.user import CurrentUserResponse, PatientProfileUpdate
+from app.business.services.user_service import UserService
 
 
 router = APIRouter()
