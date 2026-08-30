@@ -16,9 +16,14 @@ class JourneyPreconsultProvider:
         return CollectionOutput(
             extracted_state={
                 "chief_complaint": "儿童咳嗽",
+                "onset": "三天前",
                 "duration": "3天",
                 "severity": "轻度",
+                "trend": "无明显变化",
                 "associated_symptoms": ["无呼吸困难"],
+                "medical_history": "无",
+                "allergies": "无",
+                "current_medications": "无",
                 "patient_context": {"age": 14},
             },
             missing_fields=[],

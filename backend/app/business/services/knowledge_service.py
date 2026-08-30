@@ -98,9 +98,13 @@ class HospitalKnowledgeService:
         chunks = self.knowledge.eligible_chunks(
             hospital.id, document_types={"department_scope"}
         )
-        query = json.dumps(consultation.current_summary or {}, ensure_ascii=False)
+        summary = consultation.current_summary or {}
+        query = json.dumps(summary, ensure_ascii=False)
         evidence = self.rag.retrieve(
-            query, hospital_id=hospital.id, eligible_chunks=chunks, limit=10
+            self._retrieval_query(summary),
+            hospital_id=hospital.id,
+            eligible_chunks=chunks,
+            limit=10,
         )
         by_department: dict[int, list[Any]] = {}
         qualified_ids = {department.id for department in qualified}
@@ -200,6 +204,21 @@ class HospitalKnowledgeService:
             grounded=True,
             citations=citations,
         )
+
+    @staticmethod
+    def _retrieval_query(summary: dict[str, Any]) -> str:
+        """Use patient-provided values, not verbose JSON keys, for RAG search."""
+        values: list[str] = []
+        for field in (
+            "chief_complaint", "onset", "duration", "severity", "trend",
+            "associated_symptoms", "medical_history", "allergies", "current_medications",
+        ):
+            value = summary.get(field)
+            if isinstance(value, str) and value.strip():
+                values.append(value.strip())
+            elif isinstance(value, list):
+                values.extend(str(item).strip() for item in value if str(item).strip())
+        return " ".join(values) or "就诊信息"
 
     @staticmethod
     def _is_qualified(
