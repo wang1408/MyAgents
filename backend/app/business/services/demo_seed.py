@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from hashlib import sha256
 
 from sqlalchemy import select
@@ -273,6 +273,10 @@ def _seed_demo_knowledge(session: Session) -> None:
         document.expires_at = None
         document.source_url = "seed://demo"
         document.source_published_at = None
+        # Demo material is deliberately labelled as reviewed fixture data so
+        # the evidence gate can exercise the same verified-source invariant as
+        # production documents.
+        document.verified_at = datetime(2026, 1, 1, tzinfo=UTC)
         session.flush()
 
         departments = list(

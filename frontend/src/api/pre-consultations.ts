@@ -9,6 +9,7 @@ import type {
   SummaryUpdateRequest,
   SummaryUpdateResponse,
 } from '@/types/consultation'
+import type { AgentRun } from '@/types/agent-run'
 
 export async function createPreConsultation(): Promise<PreConsultation> {
   const { data } = await apiClient.post<PreConsultation>('/pre-consultations', {})
@@ -67,7 +68,17 @@ export async function streamPreConsultationMessage(
     for (const rawFrame of frames) {
       const frame = parseSseFrame(rawFrame)
       if (!frame) continue
-      if (frame.event === 'token') onToken(frame.data)
+      if (frame.event === 'token') {
+        // The server uses a JSON envelope so token events can evolve without
+        // making the client parse Python reprs. Accept plain text for older
+        // deployments as well.
+        try {
+          const tokenPayload = JSON.parse(frame.data) as { text?: string }
+          onToken(tokenPayload.text ?? frame.data)
+        } catch {
+          onToken(frame.data)
+        }
+      }
       if (frame.event === 'done') completed = JSON.parse(frame.data) as ConsultationMessageResponse
       if (frame.event === 'error') {
         const detail = JSON.parse(frame.data) as { message?: string }
@@ -97,5 +108,10 @@ export async function selectConsultationHospital(id: number, hospitalId: number)
 
 export async function getDepartmentRecommendation(id: number): Promise<DepartmentRecommendation> {
   const { data } = await apiClient.get<DepartmentRecommendation>(`/pre-consultations/${id}/department-recommendation`)
+  return data
+}
+
+export async function createDepartmentDecisionRun(id: number): Promise<AgentRun> {
+  const { data } = await apiClient.post<AgentRun>(`/pre-consultations/${id}/department-decision-runs`)
   return data
 }

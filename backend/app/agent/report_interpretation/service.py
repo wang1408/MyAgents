@@ -173,7 +173,7 @@ class ReportService:
             if item.chunk.department_id in qualified_ids:
                 grouped.setdefault(item.chunk.department_id, []).append(item)
         if not grouped:
-            return self._structured_followup(report, hospital, qualified, revision.indicators)
+            return self._no_followup(report, hospital.id, hospital.name)
         department_id, items = max(grouped.items(), key=lambda pair: max(x.score for x in pair[1]))
         confidence = round(min(.99, max(x.score for x in items)), 2)
         if confidence < .2:
@@ -195,24 +195,6 @@ class ReportService:
         report.status = ReportStatus.HOSPITAL_SELECTED
         self.reports.commit()
         return FollowupDepartmentResponse(report_id=report.id, hospital=HospitalBrief(id=hospital_id, name=hospital_name), followup_department=None, confidence=0, reason=NO_FOLLOWUP, alternatives=[], citations=[], disclaimer=FOLLOWUP_DISCLAIMER)
-
-    def _structured_followup(self, report, hospital, qualified, indicators) -> FollowupDepartmentResponse:
-        """Use verified directory metadata when a new department lacks RAG chunks."""
-        if not qualified:
-            return self._no_followup(report, hospital.id, hospital.name)
-        text = " ".join(f"{item.name} {item.source_text}" for item in indicators if item.abnormal_flag.value in {"low", "high"})
-        domain_terms = {"respiratory": ("白细胞", "中性粒", "C反应蛋白", "CRP", "咳", "呼吸"), "hematology": ("血红蛋白", "血小板", "白细胞", "血液"), "cardiovascular": ("肌钙蛋白", "心", "BNP"), "gastroenterology": ("肝", "胆", "胃", "腹", "淀粉酶")}
-        department = max(qualified, key=lambda item: sum(term in text for term in domain_terms.get(item.standard_domain.code, ())))
-        score = sum(term in text for term in domain_terms.get(department.standard_domain.code, ()))
-        if not score:
-            return self._no_followup(report, hospital.id, hospital.name)
-        confidence = 0.55
-        reason = f"依据已确认的异常指标与该院已核验科室目录，{department.name}是可优先咨询的候选科室；请由医生结合症状和完整报告判断。"
-        self.reports.add_recommendation(report.id, hospital.id, department.id, confidence, reason, [])
-        report.followup_department_id = department.id
-        report.status = ReportStatus.DEPARTMENT_RECOMMENDED
-        self.reports.commit()
-        return FollowupDepartmentResponse(report_id=report.id, hospital=HospitalBrief(id=hospital.id, name=hospital.name), followup_department=self._department(department), confidence=confidence, reason=reason, alternatives=[], citations=[], disclaimer=FOLLOWUP_DISCLAIMER)
 
     def _findings(self, revision):
         abnormal, critical, evidence = [], [], []

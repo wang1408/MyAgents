@@ -21,6 +21,10 @@
         <el-form-item label="关联科室编号（可选）">
           <el-input-number v-model="departmentId" :min="1" :precision="0" placeholder="不关联具体科室" />
         </el-form-item>
+        <el-form-item label="官方来源 URL"><el-input v-model="sourceUrl" placeholder="https://医院官方域名/…" /></el-form-item>
+        <el-form-item label="来源发布时间"><el-date-picker v-model="sourcePublishedAt" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ" /></el-form-item>
+        <el-form-item label="核验日期"><el-date-picker v-model="verifiedAt" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ" /></el-form-item>
+        <el-form-item label="失效日期（可选）"><el-date-picker v-model="expiresAt" type="date" value-format="YYYY-MM-DD" /></el-form-item>
       </div>
       <label class="knowledge-file-picker" for="knowledge-files">
         <input id="knowledge-files" ref="fileInput" type="file" multiple accept=".pdf,.doc,.docx,.txt,.md,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" @change="selectFiles" />
@@ -67,7 +71,11 @@ const uploading = ref(false)
 const deletingId = ref<number | null>(null)
 const errorMessage = ref('')
 const isPlatformAdmin = computed(() => auth.user?.role === 'platform_admin')
-const canUpload = computed(() => files.value.length > 0 && (!isPlatformAdmin.value || Boolean(hospitalId.value)))
+const sourceUrl = ref('')
+const sourcePublishedAt = ref('')
+const verifiedAt = ref('')
+const expiresAt = ref('')
+const canUpload = computed(() => files.value.length > 0 && /^https?:\/\//.test(sourceUrl.value) && Boolean(sourcePublishedAt.value) && Boolean(verifiedAt.value) && (!isPlatformAdmin.value || Boolean(hospitalId.value)))
 
 function selectFiles(event: Event) { files.value = Array.from((event.target as HTMLInputElement).files ?? []) }
 function formatDate(value: string) { return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
@@ -85,7 +93,7 @@ async function upload() {
   errorMessage.value = ''
   uploading.value = true
   try {
-    await uploadKnowledgeDocuments({ files: files.value, departmentId: departmentId.value, hospitalId: isPlatformAdmin.value ? hospitalId.value : undefined })
+    await uploadKnowledgeDocuments({ files: files.value, departmentId: departmentId.value, hospitalId: isPlatformAdmin.value ? hospitalId.value : undefined, sourceUrl: sourceUrl.value.trim(), sourcePublishedAt: sourcePublishedAt.value, verifiedAt: verifiedAt.value, expiresAt: expiresAt.value || undefined })
     files.value = []
     if (fileInput.value) fileInput.value.value = ''
     ElMessage.success('文件已提交处理')

@@ -100,16 +100,24 @@ class PreConsultationProviderError(RuntimeError):
 
 
 class PreConsultationProvider(Protocol):
-    def collect(self, *, messages: list[dict[str, str]], structured_state: dict[str, Any]) -> CollectionOutput: ...
+    def collect(
+        self, *, messages: list[dict[str, str]], structured_state: dict[str, Any],
+        context: dict[str, Any] | None = None,
+    ) -> CollectionOutput: ...
 
 
 async def collect_from_provider(
-    provider: PreConsultationProvider, *, messages: list[dict[str, str]], structured_state: dict[str, Any]
+    provider: PreConsultationProvider, *, messages: list[dict[str, str]],
+    structured_state: dict[str, Any], context: dict[str, Any] | None = None,
 ) -> CollectionOutput:
     async_collect = getattr(provider, "acollect", None)
-    if async_collect is not None:
-        return await async_collect(messages=messages, structured_state=structured_state)
-    result = provider.collect(messages=messages, structured_state=structured_state)
+    collector = async_collect or provider.collect
+    kwargs: dict[str, Any] = {"messages": messages, "structured_state": structured_state}
+    # Existing provider doubles remain valid while production providers can
+    # receive the bounded ContextEnvelope assembled by the workflow.
+    if context is not None and "context" in inspect.signature(collector).parameters:
+        kwargs["context"] = context
+    result = collector(**kwargs)
     if inspect.isawaitable(result):
         result = await result
     return result

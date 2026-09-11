@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mediguide.local/schemas/tool-call.schema.json",
+  "title": "MediGuide Tool Call",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tool_call_id", "run_id", "idempotency_key", "name", "arguments", "timeout_ms"],
+  "properties": {
+    "tool_call_id": { "type": "string", "format": "uuid" },
+    "run_id": { "type": "string", "format": "uuid" },
+    "idempotency_key": { "type": "string", "minLength": 16, "maxLength": 128 },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{1,79}$" },
+    "arguments": { "type": "object" },
+    "timeout_ms": { "type": "integer", "minimum": 100, "maximum": 120000 },
+    "hospital_id": { "type": ["integer", "null"], "minimum": 1 },
+    "user_id": { "type": "integer", "minimum": 1 }
+  }
+}

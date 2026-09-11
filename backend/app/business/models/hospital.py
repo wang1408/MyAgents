@@ -78,8 +78,8 @@ class Hospital(Base):
     )
     data_source: Mapped[HospitalDataSource] = mapped_column(
         Enum(HospitalDataSource, native_enum=False, values_callable=lambda enum: [item.value for item in enum]),
-        default=HospitalDataSource.DEMO,
-        server_default=HospitalDataSource.DEMO.value,
+        default=HospitalDataSource.OFFICIAL_VERIFIED,
+        server_default=HospitalDataSource.OFFICIAL_VERIFIED.value,
         index=True,
     )
     verification_date: Mapped[date | None] = mapped_column(Date)

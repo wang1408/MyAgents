@@ -7,9 +7,14 @@ Studio workspaces are regional and source code must not select a tenant.
 from __future__ import annotations
 
 import json
+import logging
+from types import SimpleNamespace
 from typing import Any
 
 from app.core.config import Settings
+
+
+logger = logging.getLogger(__name__)
 
 
 class BailianUnavailable(RuntimeError):
@@ -75,7 +80,8 @@ class BailianPreConsultationProvider:
         self._factory = BailianModelFactory(settings)
 
     async def acollect(
-        self, *, messages: list[dict[str, str]], structured_state: dict[str, Any]
+        self, *, messages: list[dict[str, str]], structured_state: dict[str, Any],
+        context: dict[str, Any] | None = None,
     ):
         # Keep the output contract at the workflow boundary, not in routes.
         from app.agent.pre_consultation.provider import (
@@ -86,27 +92,45 @@ class BailianPreConsultationProvider:
         prompt = (
             "你是预问诊信息采集助手。只能收集症状信息，不诊断、开处方、给药物剂量或"
             "推荐最终挂号科室。根据对话更新结构化字段；仍有缺失时提出1到3个自然追问。"
+            "必须返回符合约定字段的 JSON 对象。"
             "extracted_state 只能使用以下英文键：chief_complaint、onset、duration、"
             "severity、trend、associated_symptoms、medical_history、allergies、"
             "current_medications、patient_context。不得使用 symptom 或任何其他别名。"
-            "assistant_reply 只能是简短确认或安全说明，禁止在其中提出或重述追问；"
-            "所有追问必须且只能放入 follow_up_questions。"
+            "普通信息采集轮次的 assistant_reply 必须为 null；禁止展示“已记录”“已更新”或"
+            "任何字段名、字段值等内部抽取过程。仅在用户直接提问需要简短说明或需要安全说明"
+            "时才填写 assistant_reply，且禁止在其中提出或重述追问；所有追问必须且只能放入"
+            "follow_up_questions。"
             "每轮最多提出一个简短、口语化的合并追问，避免罗列示例或重复已收集的信息。"
             "用户回答“都没有”“没有”或“无”时，应结合上一轮问题，将对应的既往史、"
             "过敏史、用药或伴随症状标记为“无”，不要再次追问。"
             "只能追问仍为空的以下摘要字段：主诉、起病时间、持续时间、严重程度、变化趋势、"
             "伴随症状、既往史、过敏史、当前用药。不得询问饮食诱因、空腹/餐后变化、"
             "家族史、生活压力、头痛部位等摘要字段之外的信息；当前状态已有的字段绝不重复问。"
+            "不得把未由用户明确提及或确认的具体症状写入 extracted_state，也不得把它作为"
+            "追问前提。例如，未确认“头痛”时，不能问“头痛从什么时候开始”；如需了解"
+            "时间、程度或趋势，请使用“这种不适”或“刚才提到的不适”等中性表述。"
             "当前结构化状态："
             + json.dumps(structured_state, ensure_ascii=False)
+            + "\n本轮受限上下文（只能用于理解流程，不得当作用户已确认事实）："
+            + json.dumps(context or {}, ensure_ascii=False)
         )
         try:
-            model = self._factory.chat(temperature=0).with_structured_output(CollectionOutput)
+            # qwen-plus supports JSON Object mode in the OpenAI-compatible API.
+            # Its JSON Schema support is not universal and can cause long or
+            # timed-out multi-turn requests. Pydantic still strictly validates
+            # the returned object at this application boundary.
+            model = self._factory.chat(temperature=0).with_structured_output(
+                CollectionOutput, method="json_mode"
+            )
             result = await model.ainvoke(
                 [{"role": "system", "content": prompt}, *messages]
             )
             return CollectionOutput.model_validate(result)
         except Exception as exc:  # Provider details must not leak to medical UX.
+            # Record only the exception category: it is enough to distinguish
+            # timeout, connectivity, and schema problems without logging PHI,
+            # provider responses, or credentials.
+            logger.warning("Bailian pre-consultation collection failed: %s", type(exc).__name__)
             raise PreConsultationProviderError(
                 "Bailian request or output validation failed"
             ) from exc
@@ -136,3 +160,32 @@ class BailianReportAgent:
             return ReportAgentOutput.model_validate(result)
         except Exception as exc:
             raise ProviderUnavailable("Bailian report agent failed") from exc
+
+
+class BailianDepartmentRouteModel:
+    """LangChain structured-output adapter for evidence-backed routing.
+
+    The prompt contains only post-filter, current-hospital evidence. A
+    separate deterministic fact checker validates the returned resource and
+    citation IDs before anything is shown to a user.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        self._chat = BailianModelFactory(settings).chat(temperature=0)
+
+    def draft(self, task, *, evidence, candidate_department_ids):
+        from app.agent.department_route import DepartmentRouteDraft, evidence_for_prompt
+
+        prompt = (
+            "你是院内科室路由解释器。只能基于下列已通过医院范围过滤的证据生成解释。"
+            "不能诊断、不能创建科室、不能引用未列出的 citation_id。department_id 必须来自候选集合，"
+            "citation_ids 必须来自证据且能支持该科室。confidence 是路由证据可信度，不是疾病概率。\n"
+            f"候选科室: {sorted(candidate_department_ids)}\n"
+            f"查询: {task.query}\n"
+            "证据:\n" + json.dumps(
+                list(evidence_for_prompt(SimpleNamespace(evidence=evidence))),
+                ensure_ascii=False,
+            )
+        )
+        result = self._chat.with_structured_output(DepartmentRouteDraft).invoke(prompt)
+        return DepartmentRouteDraft.model_validate(result)

@@ -1,13 +1,20 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# Resolve this from the source tree instead of the process working directory.
+# IDE, service-manager, and repository-root launches otherwise skip
+# ``backend/.env`` and silently leave optional model settings unset.
+SETTINGS_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=SETTINGS_ENV_FILE,
         env_prefix="MEDIGUIDE_",
         extra="ignore",
     )
@@ -37,7 +44,10 @@ class Settings(BaseSettings):
     bailian_base_url: str | None = None
     bailian_chat_model: str = "qwen-plus"
     bailian_embedding_model: str = "text-embedding-v4"
-    bailian_request_timeout_seconds: float = 15.0
+    # Structured extraction on multi-turn conversations can take longer than a
+    # short chat completion; a 15-second cutoff caused routine turns to enter
+    # the fallback path under normal provider latency.
+    bailian_request_timeout_seconds: float = 45.0
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None
     qdrant_collection: str = "mediguide_knowledge"

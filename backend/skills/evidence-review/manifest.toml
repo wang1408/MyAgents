@@ -1,0 +1,10 @@
+id = "evidence.review.v1"
+version = "1.0.0"
+purpose = "Review answer claims against the exact evidence set used for generation."
+input_schema = "EvidenceReviewInput"
+output_schema = "EvidenceReviewResult"
+required_context = ["draft", "evidence_set", "hospital_id"]
+allowed_tools = []
+memory_policy = "none"
+safety_policy = "evidence-review-v1"
+

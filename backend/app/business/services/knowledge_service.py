@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import UTC, datetime
 from typing import Any
 from types import SimpleNamespace
@@ -52,12 +53,16 @@ class HospitalKnowledgeService:
         knowledge_repository: KnowledgeRepository,
         rag_engine: Any,
         sessions: SessionStore | None = None,
+        route_model: Any | None = None,
+        route_fact_checker: Any | None = None,
     ) -> None:
         self.consultations = consultation_repository
         self.hospitals = hospital_repository
         self.knowledge = knowledge_repository
         self.rag = rag_engine
         self.sessions = sessions
+        self.route_model = route_model
+        self.route_fact_checker = route_fact_checker
 
     def select_hospital(
         self, consultation_id: int, user_id: int, hospital_id: int
@@ -114,7 +119,11 @@ class HospitalKnowledgeService:
                 by_department.setdefault(department_id, []).append(item)
 
         if not by_department:
-            return self._structured_fallback(consultation, hospital, qualified, query)
+            # Verified directory data is a labelled, low-confidence fallback;
+            # it carries no RAG citation and must not be called grounded.
+            return self._structured_fallback(
+                consultation, hospital, qualified, self._retrieval_query(summary)
+            )
 
         department_by_id = {department.id: department for department in qualified}
         ranked = sorted(
@@ -148,14 +157,55 @@ class HospitalKnowledgeService:
             return self._recommendation_response(
                 consultation.id, hospital.id, hospital.name, None, 0, NO_RECOMMENDATION_REASON, []
             )
-        department = department_by_id[department_id]
-        citations = [self._citation(item) for item in department_evidence[:3]]
-        reason = f"该院资料显示，{department.name}的接诊范围与预问诊摘要相符。"
+        # The retrieved chunks are explicit input to the explanation model.
+        # Its output is an untrusted draft: the independent gate below checks
+        # hospital scope, eligible department IDs, verification state and
+        # citation membership before the route reaches the API response.
+        decision_task = SimpleNamespace(
+            task_type="preconsultation_department",
+            subject_type="consultation",
+            subject_id=str(consultation.id),
+            user_id=consultation.user_id,
+            hospital_id=hospital.id,
+            query=self._retrieval_query(summary),
+            input_hash="",
+            allowed_department_ids=frozenset(qualified_ids),
+            key_terms=frozenset(self._route_terms(self._retrieval_query(summary))),
+        )
+        retrieval = SimpleNamespace(
+            evidence=tuple(evidence),
+            source="hybrid_rrf",
+            query_terms=tuple(sorted(decision_task.key_terms)),
+            unavailable=False,
+        )
+        try:
+            if self.route_model is None:
+                raise RuntimeError("route model is not configured")
+            draft = self.route_model.draft(decision_task, evidence=tuple(evidence), candidate_department_ids=decision_task.allowed_department_ids)
+        except Exception:
+            draft = SimpleNamespace(
+                department_id=department_id,
+                reason=f"该院资料显示，{department_by_id[department_id].name}的接诊范围与预问诊摘要相符。",
+                citation_ids=[item.chunk.id for item in department_evidence[:3]],
+                confidence=min(0.95, max(0.2, confidence)),
+            )
+        checked = (
+            self.route_fact_checker.check(decision_task, retrieval, draft)
+            if self.route_fact_checker is not None
+            else self._local_route_check(decision_task, retrieval, draft)
+        )
+        if not checked.passed:
+            return self._no_recommendation(consultation, hospital)
+        department = department_by_id[draft.department_id]
+        citation_items = [item for item in evidence if item.chunk.id in draft.citation_ids]
+        citations = [self._citation(item) for item in citation_items[:3]]
+        reason = draft.reason
+        confidence = round(draft.confidence, 2)
         self._add_recommendation(
             consultation_id=consultation.id,
             hospital_id=hospital.id,
             department_id=department.id,
-            confidence=round(confidence, 2),
+            confidence=confidence,
             reason=reason,
             citations=[item.model_dump() for item in citations],
         )
@@ -168,7 +218,7 @@ class HospitalKnowledgeService:
             hospital.id,
             hospital.name,
             department,
-            round(confidence, 2),
+            confidence,
             reason,
             citations,
         )
@@ -219,6 +269,27 @@ class HospitalKnowledgeService:
             elif isinstance(value, list):
                 values.extend(str(item).strip() for item in value if str(item).strip())
         return " ".join(values) or "就诊信息"
+
+    @staticmethod
+    def _route_terms(query: str) -> tuple[str, ...]:
+        latin = re.findall(r"[a-z0-9.+-]{2,}", query.lower())
+        han = "".join(re.findall(r"[\u4e00-\u9fff]", query))
+        return tuple(latin + [han[index:index + 2] for index in range(max(0, len(han) - 1))])
+
+    @staticmethod
+    def _local_route_check(task, retrieval, draft):
+        evidence_by_id = {item.chunk.id: item for item in retrieval.evidence}
+        violations: list[str] = []
+        if draft.department_id not in task.allowed_department_ids:
+            violations.append("department is not an eligible hospital department")
+        for citation_id in getattr(draft, "citation_ids", []):
+            item = evidence_by_id.get(citation_id)
+            if item is None:
+                violations.append("citation was not retrieved")
+                continue
+            if item.chunk.hospital_id != task.hospital_id or item.chunk.department_id != draft.department_id:
+                violations.append("citation is outside the selected hospital department")
+        return SimpleNamespace(passed=not violations, violations=tuple(violations))
 
     @staticmethod
     def _is_qualified(
@@ -306,21 +377,32 @@ class HospitalKnowledgeService:
                 return 1.0
         return 0.0
 
-    def _structured_fallback(self, consultation, hospital, qualified, query: str) -> DepartmentRecommendationResponse:
-        """Offer a low-confidence directory candidate when RAG lacks a chunk."""
+    def _structured_fallback(
+        self, consultation, hospital, qualified, query: str
+    ) -> DepartmentRecommendationResponse:
         if not qualified:
             return self._no_recommendation(consultation, hospital)
         keywords = {
-            "respiratory": ("咳", "喘", "呼吸", "发热"), "cardiovascular": ("胸痛", "心", "心悸"),
-            "gastroenterology": ("腹", "胃", "恶心", "呕吐", "腹泻"), "neurology": ("头痛", "眩晕", "麻", "抽搐"),
-            "orthopedics": ("骨", "关节", "腰", "扭伤", "外伤"), "pediatrics": ("儿童", "小孩", "宝宝"),
-            "obstetrics_gynecology": ("月经", "怀孕", "妇", "孕"), "ophthalmology": ("眼", "视力"),
+            "respiratory": ("咳", "喘", "呼吸", "发热"),
+            "cardiovascular": ("胸痛", "心", "心悸"),
+            "gastroenterology": ("腹", "胃", "恶心", "呕吐", "腹泻"),
+            "neurology": ("头痛", "眩晕", "麻", "抽搐"),
+            "orthopedics": ("骨", "关节", "腰", "扭伤", "外伤"),
+            "pediatrics": ("儿童", "小孩", "宝宝"),
+            "obstetrics_gynecology": ("月经", "怀孕", "妇", "孕"),
+            "ophthalmology": ("眼", "视力"),
         }
+
         def score(item: HospitalDepartment) -> int:
-            return sum(token in query for token in keywords.get(item.standard_domain.code, ())) + int(item.standard_domain.code in query)
+            code = item.standard_domain.code
+            return sum(token in query for token in keywords.get(code, ())) + int(code in query)
+
         department = max(qualified, key=lambda item: (score(item), -item.id))
         confidence = 0.55 if score(department) else 0.35
-        reason = f"根据该院已核验科室目录，{department.name}是与当前摘要相关的候选科室；请以挂号页面或导诊安排为准。"
+        reason = (
+            f"根据该院已核验科室目录，{department.name}是与当前摘要相关的候选科室；"
+            "当前缺少可用知识片段，请以挂号页面或导诊安排为准。"
+        )
         self._add_recommendation(
             consultation_id=consultation.id,
             hospital_id=hospital.id,
@@ -333,7 +415,9 @@ class HospitalKnowledgeService:
         consultation.status = "department_recommended"
         consultation.updated_at = datetime.now(UTC)
         self._save(consultation)
-        return self._recommendation_response(consultation.id, hospital.id, hospital.name, department, confidence, reason, [])
+        return self._recommendation_response(
+            consultation.id, hospital.id, hospital.name, department, confidence, reason, []
+        )
 
     def _no_recommendation(self, consultation, hospital) -> DepartmentRecommendationResponse:
         self._add_recommendation(

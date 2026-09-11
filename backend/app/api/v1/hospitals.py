@@ -33,6 +33,8 @@ def _knowledge_service(db: DbSession, request: Request) -> HospitalKnowledgeServ
         KnowledgeRepository(db),
         request.app.state.rag_engine,
         request.app.state.consultation_sessions,
+        request.app.state.department_route_model,
+        request.app.state.department_route_fact_checker,
     )
 
 

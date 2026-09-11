@@ -7,6 +7,7 @@ import type {
   ReportHospitalSelectionResponse,
   ReportInterpretationResult,
 } from '@/types/report'
+import type { AgentRun } from '@/types/agent-run'
 
 export async function createReportInterpretation(file: File): Promise<ReportCreated> {
   const body = new FormData()
@@ -39,5 +40,10 @@ export async function selectReportHospital(id: number, hospitalId: number): Prom
 
 export async function getReportFollowupDepartment(id: number): Promise<ReportFollowupRecommendation> {
   const { data } = await apiClient.get<ReportFollowupRecommendation>(`/report-interpretations/${id}/followup-department`)
+  return data
+}
+
+export async function createReportFollowupDecisionRun(id: number): Promise<AgentRun> {
+  const { data } = await apiClient.post<AgentRun>(`/report-interpretations/${id}/followup-decision-runs`)
   return data
 }

@@ -55,6 +55,7 @@ class ConsultationTurnResponse(BaseModel):
     risk_level: str | None
     matched_red_flags: list[RedFlagItem]
     missing_fields: list[str]
+    follow_up_questions: list[str] = Field(default_factory=list)
     summary: dict[str, Any] | None
 
 

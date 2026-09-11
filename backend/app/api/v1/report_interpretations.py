@@ -18,6 +18,9 @@ from app.business.schemas.report import (
     ReportResultResponse,
 )
 from app.agent.report_interpretation.service import ReportService
+from app.agent.decision.service import DepartmentDecisionService
+from app.business.schemas.agent_run import AgentRunView
+from app.api.v1.agent_runs import _view as agent_run_view
 
 router = APIRouter()
 
@@ -93,3 +96,13 @@ def select_report_hospital(report_id: int, payload: ReportHospitalSelectionReque
 @router.get("/{report_id}/followup-department", response_model=FollowupDepartmentResponse)
 def get_report_followup_department(report_id: int, request: Request, user: CurrentUser, db: DbSession) -> FollowupDepartmentResponse:
     return _service(db, request).followup_department(report_id, user.id)
+
+
+@router.post("/{report_id}/followup-decision-runs", response_model=AgentRunView)
+def create_report_followup_decision_run(report_id: int, request: Request, user: CurrentUser, db: DbSession) -> AgentRunView:
+    run, _ = DepartmentDecisionService(
+        sessions=request.app.state.consultation_sessions, hospitals=HospitalRepository(db),
+        knowledge=KnowledgeRepository(db), reports=ReportRepository(db), rag=request.app.state.rag_engine, db=db,
+        draft_model=request.app.state.department_route_model,
+    ).start_for_report(report_id, user.id)
+    return agent_run_view(run)

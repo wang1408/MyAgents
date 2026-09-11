@@ -109,6 +109,13 @@
 
       <el-result v-if="store.consultation.status === 'summary_confirmed'" icon="success" title="预问诊摘要已确认" sub-title="信息采集已经完成。后续选择医院后，系统才会依据该院实际配置匹配科室；当前没有最终科室结论。" />
 
+      <MemoryConfirmation
+        v-if="memoryCandidates.length"
+        :candidates="memoryCandidates"
+        @confirm="confirmMemory"
+        @dismiss="dismissMemory"
+      />
+
       <el-card v-if="['summary_confirmed', 'hospital_selected', 'department_recommended'].includes(store.consultation.status)" class="hospital-selection-card" shadow="never">
         <template #header>
           <div><strong>选择目标医院</strong><p>仅从当前医院的启用科室和独立知识库生成建议；切换医院会立即清空旧结果。</p></div>
@@ -156,6 +163,7 @@
             <p class="medical-disclaimer">{{ store.recommendation.disclaimer }}</p>
           </div>
         </template>
+        <AgentRunPanel v-if="store.decisionRun" :run="store.decisionRun" :events="store.decisionEvents" />
       </el-card>
     </template>
   </section>
@@ -168,6 +176,9 @@ import { getApiErrorMessage } from '@/api/client'
 import { getHospital } from '@/api/hospitals'
 import { useHospitalStore } from '@/stores/hospitals'
 import { usePreConsultationStore } from '@/stores/pre-consultation'
+import AgentRunPanel from '@/components/AgentRunPanel.vue'
+import MemoryConfirmation from '@/components/MemoryConfirmation.vue'
+import * as memoryApi from '@/api/memory'
 import type { ConsultationSummary } from '@/types/consultation'
 import type { HospitalDetail } from '@/types/hospital'
 import { formatRoutingConfidence, isGroundedDepartmentRecommendation, splitListInput } from '@/utils/consultations'
@@ -185,6 +196,7 @@ const selectedHospital = ref<HospitalDetail | null>(null)
 const pendingHospitalId = ref<number | null>(null)
 const retryHospitalId = ref<number | null>(null)
 const summaryForm = reactive({ chief_complaint: '', onset: '', duration: '', severity: '', trend: '', associated_symptoms: '', medical_history: '', allergies: '', current_medications: '' })
+const memoryCandidates = ref<Array<{ id: string | number; field: string; value: string }>>([])
 
 function showError(error: unknown, action: RetryAction) {
   const message = getApiErrorMessage(error)
@@ -255,7 +267,31 @@ async function confirmSummary() {
   }
   errorMessage.value = ''
   retryAction.value = null
-  try { await store.confirmSummary(edited) } catch (error) { showError(error, 'confirm') }
+  try {
+    await store.confirmSummary(edited)
+    await loadMemoryCandidates()
+  } catch (error) { showError(error, 'confirm') }
+}
+
+async function loadMemoryCandidates() {
+  try {
+    const candidates = await memoryApi.getMemoryCandidates()
+    memoryCandidates.value = candidates.map((item) => ({ id: item.id, field: item.key, value: item.value }))
+  } catch {
+    // Memory is an optional consent surface; a transient failure must not
+    // block the already-confirmed consultation.
+    memoryCandidates.value = []
+  }
+}
+
+async function confirmMemory(candidates: Array<{ id: string | number; field: string; value: string }>) {
+  await Promise.all(candidates.map((candidate) => memoryApi.confirmMemoryCandidate(String(candidate.id))))
+  memoryCandidates.value = memoryCandidates.value.filter((item) => !candidates.some((candidate) => candidate.id === item.id))
+}
+
+async function dismissMemory() {
+  await Promise.all(memoryCandidates.value.map((candidate) => memoryApi.dismissMemoryCandidate(String(candidate.id))))
+  memoryCandidates.value = []
 }
 
 async function fetchRecommendation() {
@@ -300,6 +336,7 @@ async function restore() {
       selectedHospital.value = await getHospital(store.consultation.selected_hospital_id)
       await fetchRecommendation()
     }
+    if (store.consultation?.status === 'summary_confirmed') await loadMemoryCandidates()
     await scrollToLatest()
   } catch (error) {
     showError(error, 'restore')

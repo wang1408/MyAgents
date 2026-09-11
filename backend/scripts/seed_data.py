@@ -39,6 +39,10 @@ def _index_demo_knowledge(session, settings) -> int:
 
 def main() -> None:
     settings = get_settings()
+    if settings.environment != "test":
+        raise SystemExit(
+            "演示种子仅可作为测试 fixture 使用。请运行 import_hospitals.py 和 index_knowledge.py 导入已审核官方资料。"
+        )
     database = Database(settings)
     try:
         with database.session_factory() as session:

@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import * as reportApi from '@/api/reports'
+import * as agentRunApi from '@/api/agent-runs'
 import type {
   ReportExtraction,
   ReportExtractionUpdate,
@@ -9,6 +10,7 @@ import type {
   ReportInterpretationResult,
   ReportStatus,
 } from '@/types/report'
+import type { AgentRun, AgentRunEvent } from '@/types/agent-run'
 import { reportSession } from '@/utils/report-session'
 import { getReportUiPolicy, isGroundedFollowupRecommendation } from '@/utils/reports'
 
@@ -19,6 +21,8 @@ export const useReportInterpretationStore = defineStore('report-interpretation',
   const extraction = ref<ReportExtraction | null>(null)
   const result = ref<ReportInterpretationResult | null>(null)
   const followupRecommendation = ref<ReportFollowupRecommendation | null>(null)
+  const decisionRun = ref<AgentRun | null>(null)
+  const decisionEvents = ref<AgentRunEvent[]>([])
   const loading = ref(false)
   const uploading = ref(false)
   const confirming = ref(false)
@@ -31,6 +35,8 @@ export const useReportInterpretationStore = defineStore('report-interpretation',
   function resetResults(): void {
     result.value = null
     followupRecommendation.value = null
+    decisionRun.value = null
+    decisionEvents.value = []
   }
 
   async function upload(file: File): Promise<void> {
@@ -132,18 +138,45 @@ export const useReportInterpretationStore = defineStore('report-interpretation',
       throw new Error('REPORT_FOLLOWUP_RECOMMENDATION_BLOCKED')
     }
     followupRecommendation.value = null
+    decisionRun.value = null
+    decisionEvents.value = []
     recommending.value = true
     try {
-      const recommendation = await reportApi.getReportFollowupDepartment(reportId.value)
-      if (recommendation.hospital.id !== selectedHospitalId) throw new Error('CROSS_HOSPITAL_FOLLOWUP_RECOMMENDATION')
-      followupRecommendation.value = recommendation
-      const grounded = isGroundedFollowupRecommendation(recommendation, selectedHospitalId)
+      const createDecisionRun = Reflect.has(reportApi, 'createReportFollowupDecisionRun')
+        ? reportApi.createReportFollowupDecisionRun
+        : undefined
+      if (typeof createDecisionRun !== 'function') {
+        const legacy = await reportApi.getReportFollowupDepartment(reportId.value)
+        if (legacy.hospital.id !== selectedHospitalId) throw new Error('CROSS_HOSPITAL_FOLLOWUP_RECOMMENDATION')
+        followupRecommendation.value = legacy
+        const grounded = isGroundedFollowupRecommendation(legacy, selectedHospitalId)
+        status.value = grounded ? 'department_recommended' : 'hospital_selected'
+        if (result.value) result.value = { ...result.value, status: status.value, followup_department: grounded ? legacy.followup_department : null }
+        return
+      }
+      const decision = await createDecisionRun(reportId.value)
+      decisionRun.value = decision
+      decisionEvents.value = await agentRunApi.getAgentRunEvents(decision.id)
+      const resultData = decision.result ?? {}
+      const legacy: ReportFollowupRecommendation = {
+        report_id: reportId.value,
+        hospital: resultData.hospital ?? { id: selectedHospitalId as number, name: '当前医院' },
+        followup_department: resultData.department ?? null,
+        confidence: Number(resultData.confidence ?? 0),
+        reason: String(resultData.reason ?? '当前医院资料不足以确定具体复诊科室'),
+        alternatives: resultData.alternatives ?? [],
+        citations: resultData.citations ?? decision.citations,
+        disclaimer: String(resultData.disclaimer ?? '该结果用于辅助选择挂号科室，不构成疾病诊断。'),
+      }
+      if (legacy.hospital.id !== selectedHospitalId) throw new Error('CROSS_HOSPITAL_FOLLOWUP_RECOMMENDATION')
+      followupRecommendation.value = legacy
+      const grounded = decision.status === 'completed' && decision.review_verdict === 'approved' && isGroundedFollowupRecommendation(legacy, selectedHospitalId)
       status.value = grounded ? 'department_recommended' : 'hospital_selected'
       if (result.value) {
         result.value = {
           ...result.value,
           status: status.value,
-          followup_department: grounded ? recommendation.followup_department : null,
+          followup_department: grounded ? legacy.followup_department : null,
         }
       }
     } finally {
@@ -161,7 +194,7 @@ export const useReportInterpretationStore = defineStore('report-interpretation',
   }
 
   return {
-    reportId, status, fileName, extraction, result, followupRecommendation, policy,
+    reportId, status, fileName, extraction, result, followupRecommendation, decisionRun, decisionEvents, policy,
     loading, uploading, confirming, interpreting, selectingHospital, recommending,
     upload, load, restore, confirmExtraction, generateInterpretation, selectHospital,
     fetchFollowupRecommendation, forget,

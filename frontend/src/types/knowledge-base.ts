@@ -19,4 +19,8 @@ export interface KnowledgeDocumentUploadPayload {
   files: File[]
   departmentId?: number
   hospitalId?: number
+  sourceUrl?: string
+  sourcePublishedAt?: string
+  verifiedAt?: string
+  expiresAt?: string
 }

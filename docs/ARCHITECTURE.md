@@ -39,9 +39,15 @@ flowchart LR
     end
 ```
 
-后端采用模块化单体，认证、医院、预问诊、医院知识和报告解读共享数据库事务与权限边界，但两个 Agent 使用独立状态、提示约束、审计记录和输入数据。报告原文不会注入预问诊 Agent，预问诊自由文本也不会作为报告 Agent 的事实来源。
+后端采用模块化单体，认证、医院、预问诊、医院知识和报告解读共享数据库事务与权限边界；不同业务任务在同一最小 Agent Runtime 中使用独立状态、提示约束、审计记录和输入数据。报告原文不会注入预问诊流程，预问诊自由文本也不会作为报告解读流程的事实来源。
 
 预问诊使用 `FastAPI async endpoint → Agent workflow → LangGraph → LangChain ChatOpenAI（百炼 OpenAI 兼容接口）`。Agent 只能通过 MCP Client 访问工具，不能直接导入高德 Provider 或业务仓储。RAG 使用百炼 Embeddings；发布知识后由 `scripts/index_knowledge.py` 写入 Qdrant，在线查询只检索。
+
+## 证据决策 Runtime
+
+医院科室匹配不是由单个提示词直接返回。纯 Python Core 定义任务、检索结果、审校结论和终态；Runtime 将它们保存为 `agent_runs` 和严格递增的 `agent_run_events`。同一个最小 Agent Loop 先使用 Qdrant 稠密结果与本地 BM25 词法结果做 RRF 融合，再把证据交给受限草稿端口，最后由确定性事实核验端口验证医院、科室、来源 URL、核验时间及有效期。审校不通过或基础设施不可用时，运行状态为 `awaiting_human`，并创建 `agent_review_tasks`，而不是产生低置信科室推荐。
+
+知识摄取对 Markdown/PDF/DOCX 统一按标题、段落、列表和表格行切块。子块保留父标题路径和用于 embedding 的标题上下文；只有带来源、发布时间、核验时间和管理员审核记录的资料可发布。
 
 ## 科室推荐边界
 

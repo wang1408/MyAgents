@@ -1,0 +1,10 @@
+id = "department.route.v1"
+version = "1.0.0"
+purpose = "Route a confirmed summary to a department using current hospital evidence."
+input_schema = "DepartmentRoutingInput"
+output_schema = "DepartmentRoutingResult"
+required_context = ["confirmed_summary", "hospital_id", "evidence_set"]
+allowed_tools = ["knowledge.search", "department.lookup"]
+memory_policy = "none"
+safety_policy = "department-routing-v1"
+

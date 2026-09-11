@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import json
 import re
 from datetime import UTC, datetime
 from secrets import randbits
@@ -49,10 +50,12 @@ class ConsultationService:
         sessions: SessionStore,
         provider: PreConsultationProvider,
         red_flag_engine: RedFlagEngine | None = None,
+        memory=None,
     ) -> None:
         self.sessions = sessions
         self.provider = provider
         self.red_flags = red_flag_engine or RedFlagEngine()
+        self.memory = memory
 
     def create(self, user_id: int) -> ConsultationCreated:
         consultation_id = randbits(MAX_CLIENT_SAFE_ID_BITS)
@@ -115,6 +118,7 @@ class ConsultationService:
                 risk_level="emergency",
                 matched_red_flags=[RedFlagItem(**item) for item in matches],
                 missing_fields=[],
+                follow_up_questions=[],
                 summary=None,
             )
 
@@ -126,7 +130,10 @@ class ConsultationService:
         state["structured_state"] = merged
         state["missing_fields"] = self._unique([*missing_required, *output.missing_fields])
 
-        if output.ready_for_summary and not missing_required:
+        # Summary completion is a deterministic state transition.  Letting the
+        # model decide whether it is "ready" leaves fully collected sessions
+        # stuck in an open-ended follow-up loop.
+        if not missing_required:
             state["status"] = "summary_review"
             state["risk_level"] = "routine"
             state["summary"] = merged
@@ -151,6 +158,7 @@ class ConsultationService:
             risk_level=state["risk_level"],
             matched_red_flags=[],
             missing_fields=state["missing_fields"],
+            follow_up_questions=output.follow_up_questions,
             summary=state["summary"],
         )
 
@@ -175,8 +183,27 @@ class ConsultationService:
         )
         if payload.confirmed:
             state["status"] = "summary_confirmed"
+            self._propose_episodic_memory(state, payload.summary)
         self._save(state)
         return self._detail(state)
+
+    def _propose_episodic_memory(self, state: dict[str, Any], summary: dict[str, Any]) -> None:
+        """Offer a confirmed-summary memory; user confirmation is still separate."""
+        if self.memory is None or not hasattr(self.memory, "save_candidate"):
+            return
+        candidate = self.memory.propose(
+            user_id=int(state["user_id"]),
+            kind="episodic",
+            key="preconsultation_summary",
+            value=json.dumps(summary, ensure_ascii=False, sort_keys=True),
+            reason="你已确认本次预问诊摘要，可选择保存为后续就诊上下文。",
+            source_turn_id=str(state["id"]),
+            sensitive=True,
+        )
+        self.memory.save_candidate(candidate)
+        session = getattr(self.memory, "session", None)
+        if session is not None:
+            session.commit()
 
     async def _collect(
         self, state: dict[str, Any], content: str
@@ -216,31 +243,44 @@ class ConsultationService:
         missing_required: list[str],
         used_fallback: bool,
     ) -> str:
-        # Models sometimes restate every follow-up in assistant_reply as well
-        # as follow_up_questions. Keep the acknowledgement, then append only
-        # questions that are not already present in it.
-        parts = [output.assistant_reply] if output.assistant_reply else []
-        reply_normalized = self._normalize_reply_text(output.assistant_reply or "")
-        appended_questions: set[str] = set()
-        if not used_fallback and output.follow_up_questions:
-            # Advance one concise topic at a time; remaining fields can be
-            # collected naturally in later turns.
-            for question in output.follow_up_questions[:1]:
-                normalized = self._normalize_reply_text(question)
-                if not normalized or normalized in appended_questions:
-                    continue
-                appended_questions.add(normalized)
-                if normalized and normalized in reply_normalized:
-                    continue
-                parts.append(question)
-        if parts:
-            return " ".join(parts)
-        return self._fallback_question(missing_required)
+        # The model extracts fields, but the server owns the collection plan.
+        # This prevents it from expanding a focused summary into unrelated
+        # clinical history (diet, tests, radiation pain, etc.).
+        visible_reply = self._without_internal_record_confirmation(output.assistant_reply)
+        # Ordinary collection replies must not contain questions.  If a model
+        # violates that output contract, keep the deterministic field plan as
+        # the sole user-visible question.
+        if re.search(r"[？?]", visible_reply):
+            visible_reply = ""
+        parts = [visible_reply] if visible_reply else []
+        del used_fallback
+        if missing_required:
+            parts.append(self._fallback_question(missing_required))
+        return " ".join(parts)
 
     @staticmethod
     def _normalize_reply_text(text: str) -> str:
         """Normalize punctuation so semantically identical rendered questions match."""
         return re.sub(r"[\s，。！？、：:；;（）()【】\[\]—－-]+", "", text)
+
+    @staticmethod
+    def _without_internal_record_confirmation(reply: str | None) -> str:
+        """Do not render model narration about internal state extraction.
+
+        The structured state is an implementation detail.  Models can still
+        occasionally emit a confirmation despite the prompt, so remove only
+        sentences that describe recording or updating fields and retain any
+        genuine safety explanation.
+        """
+        if not reply:
+            return ""
+        sentences = re.split(r"(?<=[。！？!?])", reply)
+        visible = [
+            sentence.strip()
+            for sentence in sentences
+            if not re.search(r"(?:已|已经)?(?:记录|更新)(?:了)?", sentence)
+        ]
+        return " ".join(sentence for sentence in visible if sentence)
 
     def _fallback(self, state: dict[str, Any], content: str) -> CollectionOutput:
         """模型不可用时，也尽量从用户原话中避免重复提问。"""
@@ -300,15 +340,21 @@ class ConsultationService:
 
     @staticmethod
     def _fallback_question(missing: list[str]) -> str:
+        """Ask only about information that is actually missing.
+
+        This is used when the provider is unavailable, so it must not assume a
+        particular chief complaint.  In particular, using a fixed symptom here
+        makes the assistant fabricate that symptom for every user.
+        """
         needed = set(missing)
         if "chief_complaint" in needed:
             return "想先了解一下，这次最困扰你的不适是什么？"
         if needed & {"onset", "duration"}:
-            return "头痛是从什么时候开始的，已经持续多久了？"
+            return "这种不适是从什么时候开始的，已经持续多久了？"
         if needed & {"trend", "severity"}:
-            return "现在疼痛大概多严重，是在加重、缓解，还是没什么变化？"
+            return "现在不适大概有多严重，是在加重、缓解，还是没什么变化？"
         if "associated_symptoms" in needed:
-            return "除了头痛，还有其他不舒服吗？没有的话回复“没有”即可。"
+            return "除了刚才提到的不适，还有其他不舒服吗？没有的话回复“没有”即可。"
         if needed & {"medical_history", "allergies", "current_medications"}:
             return "有既往病史、过敏或正在用药吗？都没有的话回复“都没有”即可。"
         return "还有什么你觉得需要补充的吗？"

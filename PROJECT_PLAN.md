@@ -1,4 +1,8 @@
-# MediGuide Agent 智慧医疗助手项目计划
+# MediGuide Agent 智慧医疗助手项目计划（历史背景）
+
+> 当前重构基线、完整项目结构预览图和运行时边界请先阅读
+> [docs/REFACTOR_PLAN.md](docs/REFACTOR_PLAN.md)。本文保留早期产品范围与领域背景；
+> 与重构基线冲突的 Agent 编排内容不再作为实现依据。
 
 > 文档状态：已确认的开发基线  
 > 项目类型：个人求职作品 / Agent 应用  

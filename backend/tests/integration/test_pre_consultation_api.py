@@ -202,7 +202,7 @@ def test_collection_to_summary_review_and_confirmation_is_audited(
     )
     assert first.status_code == 200
     assert first.json()["status"] == "collecting"
-    assert "症状严重程度如何？" in first.json()["agent_reply"]
+    assert "现在不适大概有多严重" in first.json()["agent_reply"]
     second = client.post(
         f"/api/v1/pre-consultations/{consultation_id}/messages",
         json={"content": "轻度，没有发热和呼吸困难"},
@@ -294,7 +294,43 @@ def test_agent_can_answer_then_continue_natural_preconsultation(
     assert response.status_code == 200
     assert response.json()["status"] == "collecting"
     assert "不能代替医生诊断" in response.json()["agent_reply"]
-    assert "头痛从什么时候开始" in response.json()["agent_reply"]
+    assert "这种不适是从什么时候开始" in response.json()["agent_reply"]
+
+
+def test_complete_required_fields_close_collection_even_without_model_ready_flag(
+    client, auth_headers
+) -> None:
+    client.app.state.preconsult_provider = FakeProvider(
+        [
+            CollectionOutput(
+                extracted_state={
+                    "chief_complaint": "胃部不适",
+                    "onset": "前天",
+                    "duration": "两天",
+                    "severity": "4分",
+                    "trend": "时好时坏",
+                    "associated_symptoms": ["恶心", "反酸"],
+                    "medical_history": "急性肠胃炎",
+                    "allergies": "无",
+                    "current_medications": "无",
+                },
+                missing_fields=[],
+                follow_up_questions=["还有什么需要补充的吗？"],
+                ready_for_summary=False,
+            )
+        ]
+    )
+    consultation_id = create_consultation(client, auth_headers)
+
+    response = client.post(
+        f"/api/v1/pre-consultations/{consultation_id}/messages",
+        json={"content": "我胃不舒服"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "summary_review"
+    assert "还有什么需要补充" not in response.json()["agent_reply"]
 
 
 def test_emergency_cannot_be_reopened_as_summary(client, auth_headers) -> None:

@@ -2,10 +2,14 @@
 
 import asyncio
 
-from app.agent.llm.bailian import BailianModelFactory, BailianUnavailable
+from app.agent.llm.bailian import (
+    BailianModelFactory,
+    BailianPreConsultationProvider,
+    BailianUnavailable,
+)
 from app.agent.pre_consultation.provider import CollectionOutput
 from app.agent.pre_consultation.service import ConsultationService
-from app.core.config import Settings
+from app.core.config import SETTINGS_ENV_FILE, Settings
 
 
 def _settings(**changes) -> Settings:
@@ -28,6 +32,7 @@ def test_bailian_chat_factory_uses_openai_compatible_langchain_model() -> None:
     assert type(model).__name__ == "ChatOpenAI"
     assert model.model_name == "qwen-plus"
     assert "compatible-mode/v1" in str(model.openai_api_base)
+    assert model.request_timeout == 45.0
 
 
 def test_bailian_embeddings_send_raw_text_to_compatible_endpoint() -> None:
@@ -45,6 +50,12 @@ def test_bailian_factory_rejects_missing_credentials() -> None:
         raise AssertionError("expected configuration failure")
 
 
+def test_settings_env_file_is_anchored_to_the_backend_directory() -> None:
+    assert SETTINGS_ENV_FILE == Settings.model_config["env_file"]
+    assert SETTINGS_ENV_FILE.name == ".env"
+    assert SETTINGS_ENV_FILE.parent.name == "backend"
+
+
 def test_collection_output_normalizes_model_symptom_to_chief_complaint() -> None:
     output = CollectionOutput.model_validate(
         {
@@ -57,7 +68,40 @@ def test_collection_output_normalizes_model_symptom_to_chief_complaint() -> None
     assert output.extracted_state == {"chief_complaint": "头痛两天"}
 
 
-def test_reply_omits_follow_up_questions_already_in_assistant_reply() -> None:
+def test_bailian_preconsultation_uses_json_mode_for_qwen_plus() -> None:
+    class StructuredModel:
+        async def ainvoke(self, messages):
+            assert "JSON" in messages[0]["content"]
+            return {
+                "extracted_state": {"chief_complaint": "不适"},
+                "follow_up_questions": ["这种不适是什么时候开始的？"],
+            }
+
+    class ChatModel:
+        method = None
+
+        def with_structured_output(self, schema, *, method):
+            assert schema is CollectionOutput
+            self.method = method
+            return StructuredModel()
+
+    class Factory:
+        chat_model = ChatModel()
+
+        def chat(self, *, temperature):
+            assert temperature == 0
+            return self.chat_model
+
+    provider = BailianPreConsultationProvider(_settings())
+    provider._factory = Factory()
+
+    output = asyncio.run(provider.acollect(messages=[], structured_state={}))
+
+    assert provider._factory.chat_model.method == "json_mode"
+    assert output.extracted_state == {"chief_complaint": "不适"}
+
+
+def test_reply_uses_summary_field_plan_instead_of_model_question() -> None:
     question = "这几次头疼的严重程度如何？比如是轻微不适还是影响注意力？"
     output = CollectionOutput(
         extracted_state={"chief_complaint": "头痛"},
@@ -68,7 +112,21 @@ def test_reply_omits_follow_up_questions_already_in_assistant_reply() -> None:
 
     reply = ConsultationService(None, None)._reply(output, ["severity"], False)
 
-    assert reply.count("这几次头疼的严重程度如何") == 1
+    assert reply == "现在不适大概有多严重，是在加重、缓解，还是没什么变化？"
+
+
+def test_reply_hides_internal_field_record_confirmation() -> None:
+    output = CollectionOutput(
+        extracted_state={"chief_complaint": "胸痛", "onset": "两小时前"},
+        missing_fields=["duration"],
+        assistant_reply="好的，已记录起病时间为两小时前。",
+        follow_up_questions=["这种不适已经持续多久了？"],
+    )
+
+    reply = ConsultationService(None, None)._reply(output, ["duration"], False)
+
+    assert reply == "这种不适是从什么时候开始的，已经持续多久了？"
+    assert "已记录" not in reply
 
 
 def test_fallback_accepts_a_short_all_clear_answer_for_history_fields() -> None:
@@ -87,7 +145,20 @@ def test_fallback_asks_one_concise_question_at_a_time() -> None:
         ["severity", "trend", "associated_symptoms"]
     )
 
-    assert question == "现在疼痛大概多严重，是在加重、缓解，还是没什么变化？"
+    assert question == "现在不适大概有多严重，是在加重、缓解，还是没什么变化？"
+
+
+def test_fallback_never_invents_headache_for_a_throat_complaint() -> None:
+    service = ConsultationService(None, None)
+
+    output = service._fallback(
+        {"chief_complaint": "嗓子痒、有痰", "trend": "越来越重"},
+        "越来越重了",
+    )
+
+    question = output.follow_up_questions[0]
+    assert question == "这种不适是从什么时候开始的，已经持续多久了？"
+    assert "头痛" not in question
 
 
 def test_reply_renders_only_the_first_follow_up_question() -> None:
@@ -101,7 +172,7 @@ def test_reply_renders_only_the_first_follow_up_question() -> None:
         output, ["severity", "associated_symptoms"], False
     )
 
-    assert reply == "疼痛大概多严重？"
+    assert reply == "现在不适大概有多严重，是在加重、缓解，还是没什么变化？"
 
 
 def test_collection_preserves_an_unambiguous_no_medication_answer_before_model_call() -> None:

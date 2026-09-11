@@ -33,10 +33,9 @@ P0/P1 文档由人工审核后标记 `approved`；P3 文档设置 7 至 30 天�
 
 ## 阶段四：索引与检索
 
-执行 `python scripts/index_knowledge.py --hospital-code <CODE> --file <FILE>`。索引器写入
+执行 `python scripts/index_knowledge.py --hospital-code <CODE> --department-id <DEPARTMENT_ID> --file <FILE>`（科室接诊范围资料必须提供 `--department-id`）。索引器写入
 `knowledge_documents` 与 `knowledge_chunks`，每个 Chunk 保存医院、文档、科室、来源和内容哈希。
-生产环境应在导入阶段生成向量并写入 Qdrant；查询阶段只生成问题向量，再按 `hospital_id`、
-`department_id`、状态和有效期过滤。
+生产环境应在导入阶段生成向量并写入 Qdrant；查询阶段以医院/科室/状态/有效期过滤稠密候选，同时使用同一有效子集的 BM25 词法候选，经 RRF 融合后由独立审校器复核来源、医院和科室归属。无可验证院内证据时创建人工复核任务，不输出低置信候选。
 
 ## 阶段五：验收
 

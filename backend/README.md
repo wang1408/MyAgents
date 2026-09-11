@@ -17,7 +17,7 @@ cd backend
 python -m pip install -e ".[dev]"
 Copy-Item .env.example .env
 python -m alembic upgrade head
-python scripts/seed_data.py
+python scripts/import_hospitals.py
 python -m uvicorn app.main:create_app --factory --reload
 ```
 
@@ -28,7 +28,7 @@ python -m uvicorn app.main:create_app --factory --reload
 
 JWT 密钥与患者资料加密密钥没有代码默认值，必须通过环境变量显式提供。`.env` 中的数据库密码和密钥仅为占位值，启动前必须分别更换。患者资料中的过敏史、既往病史和当前用药在写入数据库前会加密。
 
-`scripts/seed_data.py` 会幂等写入 3 家带“演示数据”标识的虚构医院，以及差异化的院内科室和服务范围。重复执行不会重复创建数据。若未配置 `MEDIGUIDE_AMAP_API_KEY`，路线接口只返回高德导航 URI，距离和时间保持为 `null`；高德请求失败时采用相同降级策略。
+`scripts/import_hospitals.py` 只导入已审核的官方医院主数据；科室范围资料通过 `scripts/index_knowledge.py --hospital-code <CODE> --department-id <ID> --file <FILE>` 发布。`scripts/seed_data.py` 仅限自动化测试 fixture，开发和展示环境不能用它生成患者可见的虚构医院。若未配置 `MEDIGUIDE_AMAP_API_KEY`，路线接口只返回高德导航 URI，距离和时间保持为 `null`；高德请求失败时采用相同降级策略。
 
 自动化测试环境使用进程内短期会话替身，避免依赖本地 Redis；开发和生产环境仍必须配置并连接 Redis，连接失败会阻止服务启动。
 

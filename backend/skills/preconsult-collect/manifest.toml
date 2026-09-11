@@ -1,0 +1,10 @@
+id = "preconsult.collect.v1"
+version = "1.0.0"
+purpose = "Collect a bounded pre-consultation summary from user-provided statements."
+input_schema = "PreConsultationTurnInput"
+output_schema = "PreConsultationTurnResult"
+required_context = ["current_turn", "working_facts", "pending_fields"]
+allowed_tools = []
+memory_policy = "working"
+safety_policy = "preconsultation-v1"
+

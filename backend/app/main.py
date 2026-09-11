@@ -10,9 +10,12 @@ from app.core.logging import configure_logging
 from app.database import Database
 from app.agent.llm.bailian import (
     BailianEmbeddingProvider,
+    BailianDepartmentRouteModel,
     BailianPreConsultationProvider,
     BailianReportAgent,
 )
+from app.agent.department_route import DepartmentRouteFactChecker, DeterministicDepartmentDraft
+from app.agent.memory import InMemoryMemoryService
 from app.agent.report_interpretation.extraction import PrivateReportStorage, ReportExtractionPipeline
 from app.agent.report_interpretation.providers import FakeOcrProvider, HttpPaddleOcrProvider
 from app.agent.rag.engine import HospitalRagEngine
@@ -59,6 +62,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = resolved_settings
     application.state.database = database
+    # Tests/local demo use an explicit in-process store; production uses the
+    # SQL adapter from the memory API with encrypted values at rest.
+    application.state.memory_service = (
+        InMemoryMemoryService() if resolved_settings.environment == "test" else None
+    )
+    # The route explanation port is deterministic in tests/offline mode and
+    # switches to LangChain structured output only when Bailian is configured.
+    application.state.department_route_model = (
+        BailianDepartmentRouteModel(resolved_settings)
+        if resolved_settings.bailian_api_key and resolved_settings.bailian_base_url
+        else DeterministicDepartmentDraft()
+    )
+    application.state.department_route_fact_checker = DepartmentRouteFactChecker()
     amap_tool = create_amap_tool(resolved_settings)
     application.state.map_tool_client = MapToolClient(amap_tool)
     # Compatibility for existing composition tests. This is a tool client,

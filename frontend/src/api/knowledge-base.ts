@@ -13,6 +13,10 @@ export async function uploadKnowledgeDocuments(payload: KnowledgeDocumentUploadP
   payload.files.forEach((file) => formData.append('files', file))
   if (payload.departmentId) formData.append('department_id', String(payload.departmentId))
   if (payload.hospitalId) formData.append('hospital_id', String(payload.hospitalId))
+  if (payload.sourceUrl) formData.append('source_url', payload.sourceUrl)
+  if (payload.sourcePublishedAt) formData.append('source_published_at', payload.sourcePublishedAt)
+  if (payload.verifiedAt) formData.append('verified_at', payload.verifiedAt)
+  if (payload.expiresAt) formData.append('expires_at', payload.expiresAt)
   const { data } = await apiClient.post<KnowledgeBaseDocument[] | KnowledgeDocumentListResponse>('/knowledge-base/documents/upload', formData)
   return Array.isArray(data) ? data : data.items
 }

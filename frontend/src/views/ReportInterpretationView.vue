@@ -136,6 +136,7 @@
             </div>
             <div v-else class="recommendation-result recommendation-result--ungrounded"><el-result icon="warning" title="当前医院资料不足以确定复诊科室" :sub-title="store.followupRecommendation.reason" /><el-alert title="没有可靠的当前医院资料引用，因此系统不会展示科室或匹配分。请联系该院导诊台。" type="warning" :closable="false" show-icon /></div>
           </template>
+          <AgentRunPanel v-if="store.decisionRun" :run="store.decisionRun" :events="store.decisionEvents" />
         </el-card>
       </template>
     </template>
@@ -149,6 +150,7 @@ import { getApiErrorMessage } from '@/api/client'
 import { getHospital } from '@/api/hospitals'
 import { useHospitalStore } from '@/stores/hospitals'
 import { useReportInterpretationStore } from '@/stores/report-interpretation'
+import AgentRunPanel from '@/components/AgentRunPanel.vue'
 import type { EditableReportIndicator, ReportExtractionUpdate } from '@/types/report'
 import type { HospitalDetail } from '@/types/hospital'
 import { formatDepartmentDetail, hospitalDataLabel, hospitalDataTagType } from '@/utils/hospitals'

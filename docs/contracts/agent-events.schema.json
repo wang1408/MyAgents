@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mediguide.local/schemas/agent-events.schema.json",
+  "title": "MediGuide Agent Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "run_id", "sequence", "type", "timestamp", "payload"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "run_id": { "type": "string", "format": "uuid" },
+    "sequence": { "type": "integer", "minimum": 1 },
+    "type": {
+      "enum": [
+        "run_started",
+        "model_requested",
+        "decision_made",
+        "tool_started",
+        "tool_completed",
+        "observation_added",
+        "validation_failed",
+        "human_input_requested",
+        "human_input_received",
+        "memory_candidate_created",
+        "memory_written",
+        "usage_reported",
+        "run_completed",
+        "run_failed",
+        "run_cancelled"
+      ]
+    },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "payload": { "type": "object" }
+  }
+}
+

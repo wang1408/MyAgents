@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -23,6 +23,11 @@ class KnowledgeDocumentView(BaseModel):
     file_name: str | None
     content_type: str
     uploaded_by_id: int | None
+    source_url: str
+    source_published_at: datetime | None
+    verified_at: datetime | None
+    expires_at: date | None
+    reviewed_by_id: int | None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

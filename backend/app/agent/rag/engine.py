@@ -17,6 +17,7 @@ class VectorPoint:
     chunk_id: int
     hospital_id: int
     vector: list[float]
+    payload: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -98,10 +99,20 @@ class HospitalRagEngine:
             return
         assert self.embedding_provider is not None
         assert self.vector_store is not None
-        vectors = self.embedding_provider.embed([chunk.content for chunk in chunks])
+        vectors = self.embedding_provider.embed(
+            [getattr(chunk, "embedding_text", None) or chunk.content for chunk in chunks]
+        )
         self.vector_store.upsert(
             [
-                VectorPoint(chunk.id, chunk.hospital_id, vector)
+                VectorPoint(
+                    chunk.id, chunk.hospital_id, vector,
+                    {
+                        "hospital_id": chunk.hospital_id,
+                        "document_id": getattr(chunk, "document_id", None),
+                        "department_id": getattr(chunk, "department_id", None),
+                        "document_type": getattr(getattr(chunk, "document", None), "document_type", None),
+                    },
+                )
                 for chunk, vector in zip(chunks, vectors, strict=True)
             ]
         )

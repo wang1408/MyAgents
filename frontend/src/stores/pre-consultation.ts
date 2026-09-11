@@ -3,9 +3,11 @@ import { defineStore } from 'pinia'
 import { AxiosError } from 'axios'
 
 import * as consultationApi from '@/api/pre-consultations'
+import * as agentRunApi from '@/api/agent-runs'
 import type { ConsultationMessage, ConsultationSummary, DepartmentRecommendation, PreConsultationDetail } from '@/types/consultation'
+import type { AgentRun, AgentRunEvent } from '@/types/agent-run'
 import { consultationSession } from '@/utils/consultation-session'
-import { getConsultationUiPolicy } from '@/utils/consultations'
+import { getConsultationUiPolicy, isGroundedDepartmentRecommendation } from '@/utils/consultations'
 
 export const usePreConsultationStore = defineStore('pre-consultation', () => {
   const consultation = ref<PreConsultationDetail | null>(null)
@@ -15,6 +17,8 @@ export const usePreConsultationStore = defineStore('pre-consultation', () => {
   const selectingHospital = ref(false)
   const recommending = ref(false)
   const recommendation = ref<DepartmentRecommendation | null>(null)
+  const decisionRun = ref<AgentRun | null>(null)
+  const decisionEvents = ref<AgentRunEvent[]>([])
 
   const policy = computed(() => consultation.value ? getConsultationUiPolicy(consultation.value.status) : null)
 
@@ -24,6 +28,8 @@ export const usePreConsultationStore = defineStore('pre-consultation', () => {
       const created = await consultationApi.createPreConsultation()
       consultation.value = { ...created, messages: [], matched_red_flags: [], missing_fields: [], summary: null }
       recommendation.value = null
+      decisionRun.value = null
+      decisionEvents.value = []
       consultationSession.set(created.id)
     } finally {
       loading.value = false
@@ -42,6 +48,8 @@ export const usePreConsultationStore = defineStore('pre-consultation', () => {
         matched_red_flags: detail.matched_red_flags ?? latestAssessment?.matched_rules ?? [],
       }
       recommendation.value = null
+      decisionRun.value = null
+      decisionEvents.value = []
       consultationSession.set(id)
     } finally {
       loading.value = false
@@ -160,6 +168,8 @@ export const usePreConsultationStore = defineStore('pre-consultation', () => {
     const current = consultation.value
     if (!current || !['summary_confirmed', 'hospital_selected', 'department_recommended'].includes(current.status)) throw new Error('CONSULTATION_HOSPITAL_SELECTION_BLOCKED')
     recommendation.value = null
+    decisionRun.value = null
+    decisionEvents.value = []
     selectingHospital.value = true
     try {
       const response = await consultationApi.selectConsultationHospital(current.id, hospitalId)
@@ -179,16 +189,51 @@ export const usePreConsultationStore = defineStore('pre-consultation', () => {
     const selectedHospitalId = current?.selected_hospital_id
     if (!current || !['hospital_selected', 'department_recommended'].includes(current.status) || selectedHospitalId === null) throw new Error('CONSULTATION_RECOMMENDATION_BLOCKED')
     recommendation.value = null
+    decisionRun.value = null
+    decisionEvents.value = []
     recommending.value = true
     try {
-      const result = await consultationApi.getDepartmentRecommendation(current.id)
-      if (result.hospital.id !== selectedHospitalId) throw new Error('CROSS_HOSPITAL_RECOMMENDATION')
-      recommendation.value = result
-      const grounded = result.department !== null && result.citations.length > 0
+      // The decision-run contract is the product path. Keep the old read
+      // endpoint only as a compatibility bridge for older shells/test doubles
+      // that have not exposed the run API yet.
+      const createDecisionRun = Reflect.has(consultationApi, 'createDepartmentDecisionRun')
+        ? consultationApi.createDepartmentDecisionRun
+        : undefined
+      if (typeof createDecisionRun !== 'function') {
+        const legacy = await consultationApi.getDepartmentRecommendation(current.id)
+        if (legacy.hospital.id !== selectedHospitalId) throw new Error('CROSS_HOSPITAL_RECOMMENDATION')
+        recommendation.value = legacy
+        const grounded = isGroundedDepartmentRecommendation(legacy, selectedHospitalId)
+        consultation.value = {
+          ...current,
+          status: grounded ? 'department_recommended' : 'hospital_selected',
+          recommended_department_id: grounded ? legacy.department?.id ?? null : null,
+        }
+        return
+      }
+      const result = await createDecisionRun(current.id)
+      decisionRun.value = result
+      decisionEvents.value = await agentRunApi.getAgentRunEvents(result.id)
+      const resultData = result.result ?? {}
+      const department = resultData.department ?? null
+      const citations = resultData.citations ?? result.citations
+      const legacy: DepartmentRecommendation = {
+        consultation_id: current.id,
+        hospital: resultData.hospital ?? { id: selectedHospitalId as number, name: '当前医院' },
+        department,
+        confidence: Number(resultData.confidence ?? 0),
+        reason: String(resultData.reason ?? '当前医院资料不足以确定具体科室'),
+        alternatives: (resultData.alternatives ?? []).map((item) => ({ ...item, reason: item.reason ?? undefined })),
+        citations,
+        disclaimer: String(resultData.disclaimer ?? '该结果用于辅助选择挂号科室，不构成疾病诊断。'),
+      }
+      if (legacy.hospital.id !== selectedHospitalId) throw new Error('CROSS_HOSPITAL_RECOMMENDATION')
+      recommendation.value = legacy
+      const grounded = result.status === 'completed' && result.review_verdict === 'approved' && isGroundedDepartmentRecommendation(legacy, selectedHospitalId)
       consultation.value = {
         ...current,
         status: grounded ? 'department_recommended' : 'hospital_selected',
-        recommended_department_id: grounded ? result.department?.id ?? null : null,
+        recommended_department_id: grounded ? legacy.department?.id ?? null : null,
       }
     } finally {
       recommending.value = false
@@ -198,8 +243,10 @@ export const usePreConsultationStore = defineStore('pre-consultation', () => {
   function forget(): void {
     consultation.value = null
     recommendation.value = null
+    decisionRun.value = null
+    decisionEvents.value = []
     consultationSession.clear()
   }
 
-  return { consultation, loading, sending, confirming, selectingHospital, recommending, recommendation, policy, create, load, restore, send, confirmSummary, selectHospital, fetchRecommendation, forget }
+  return { consultation, loading, sending, confirming, selectingHospital, recommending, recommendation, decisionRun, decisionEvents, policy, create, load, restore, send, confirmSummary, selectHospital, fetchRecommendation, forget }
 })

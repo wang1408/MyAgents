@@ -26,7 +26,7 @@ class QdrantVectorStore:
                     {
                         "id": point.chunk_id,
                         "vector": point.vector,
-                        "payload": {"hospital_id": point.hospital_id},
+                        "payload": point.payload or {"hospital_id": point.hospital_id},
                     }
                     for point in points
                 ]

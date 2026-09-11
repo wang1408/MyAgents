@@ -22,6 +22,7 @@ from app.business.models.base import Base
 
 
 class KnowledgeStatus(StrEnum):
+    PENDING = "pending"
     ACTIVE = "active"
     INACTIVE = "inactive"
 
@@ -59,6 +60,12 @@ class KnowledgeDocument(Base):
     source_url: Mapped[str] = mapped_column(String(2048))
     source_published_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    reviewed_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     source_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
     uploaded_by_id: Mapped[int | None] = mapped_column(
@@ -99,6 +106,11 @@ class KnowledgeChunk(Base):
     )
     chunk_index: Mapped[int] = mapped_column(Integer)
     section: Mapped[str] = mapped_column(String(200))
+    # Parent sections are not independently retrievable.  They preserve the
+    # source hierarchy so a short child chunk can always be rendered with its
+    # complete heading path during review.
+    parent_section: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    embedding_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     content: Mapped[str] = mapped_column(Text)
     content_hash: Mapped[str] = mapped_column(String(64), index=True)
     vector_id: Mapped[str] = mapped_column(String(100), unique=True)

@@ -534,6 +534,25 @@ collecting
 
 向量存储通过协议抽象：生产配置使用 Qdrant，测试使用隔离的 in-memory fake。如嵌入或 Qdrant 不可用，不得伪装成已完成语义检索；可明确返回降级状态或无可靠资料。
 
+## 证据决策运行
+
+预问诊确认医院后调用 `POST /pre-consultations/{id}/department-decision-runs`；报告确认医院后调用 `POST /report-interpretations/{id}/followup-decision-runs`。两者均返回 `AgentRunView`，而不是匹配分数。运行包含 `status`、`decision_status`、`review_verdict`、`handoff_reason`、`department_id`、可点击来源引用，以及由核验结果生成的 `result`（医院、科室、理由、参考分、引用和免责声明）。
+
+- `GET /agent-runs/{run_id}`：读取当前运行结果；患者仅能读取自己的运行，医院管理员仅能读取所属医院运行。
+- `GET /agent-runs/{run_id}/events` 与 `/events/stream`：读取或 SSE 回放有序、脱敏的产品级事件。
+- `GET /agent-runs/review-queue`：医院管理员读取待复核任务。
+- `POST /agent-runs/{run_id}/review`：医院管理员以 `{ "decision": "approve" | "reject", "note": "..." }` 关闭人工复核任务。
+
+`awaiting_human` 表示检索不可用、无院内证据或审校拒绝；该状态不会附带低置信度科室候选。知识上传必须额外提交 `source_url`、`source_published_at`、`verified_at`，可选 `expires_at`。
+
+### 记忆候选
+
+- `GET /memory/candidates`：读取当前用户尚未处理的记忆候选。
+- `POST /memory/candidates/{candidate_id}/confirm`：明确确认后才写入长期记忆。
+- `POST /memory/candidates/{candidate_id}/dismiss`：驳回候选；所有操作均按当前用户隔离。
+
+候选默认不勾选；预问诊摘要只会生成 episodic 候选，不会自动写入 confirmed 记忆。
+
 ## 22. MCP 地图工具
 
 高德路线规划以独立 MCP 服务暴露 `plan_amap_route` 工具；业务服务只能经 MCP 客户端调用，不能直接访问高德 HTTP API。工具输入和输出均经 Pydantic schema 校验，返回导航 URI；未配置 Key 或上游不可用时只返回 `navigation_only`，不得伪造距离和时间。
